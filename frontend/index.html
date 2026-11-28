@@ -54,6 +54,7 @@ details>summary{cursor:pointer}
 .fold{margin-top:8px}.fold>summary{color:var(--mute);font-weight:600;font-size:13.5px;padding:4px 0}.fold>label:first-of-type{margin-top:4px}
 details.pcard>summary{list-style-position:outside;margin-left:16px}details.pcard>summary h3{display:inline-flex;margin:0}details.pcard[open]>summary h3{margin-bottom:6px}
 #prevd>summary h2{display:inline;margin:0}#prevd>summary small{margin-left:8px}#prevd[open]>summary{margin-bottom:10px}
+input[type=range]{width:100%;accent-color:var(--acc);margin:10px 0 2px}
 th.sort{cursor:pointer;user-select:none}th.sort:hover{color:var(--acc)}th.sort[data-dir]::after{content:" " attr(data-dir)}
 button{font:600 15px "Public Sans";padding:10px 16px;border-radius:4px;border:1px solid var(--acc);background:var(--acc);color:var(--bg);cursor:pointer}
 button:hover{filter:brightness(.92)}
@@ -183,6 +184,16 @@ small{color:var(--mute)}
         <small><b>Residuos relativos:</b> (dato − modelo) / dato, en cada punto ajustado. Puntos repartidos al azar alrededor de 0 indican buen ajuste; una tendencia u onda indica que el modelo no reproduce la forma de la curva. Ocultar un modelo en la leyenda de arriba también lo oculta aquí.</small>
         <div id="resplot" style="height:240px"></div>
       </div>
+      <details id="alw" class="fold" hidden><summary>Explorar el orden fraccionario α</summary>
+        <small>Cambia α y deja los demás parámetros fijos en sus valores ajustados (notación del doctor), para ver cómo cambia la curva. Es una exploración del modelo, no un ajuste; no está normada por ASTM.</small>
+        <div class="g2">
+          <div><label for="almodel">Modelo</label><select id="almodel"></select></div>
+          <div><label for="alpha">α = <span id="alval"></span></label><input type="range" id="alpha" min="0.01" max="0.99" step="0.001">
+            <small style="display:flex;justify-content:space-between"><span>0.01 · resorte</span><span>amortiguador · 0.99</span></small></div>
+        </div>
+        <div class="row" style="align-items:center"><button class="ghost sm" id="alreset">Volver al α ajustado</button><small id="alinfo"></small></div>
+        <div id="alplot" style="height:380px"></div>
+      </details>
       <div class="row">
         <button class="ghost" id="json" title="Datos, parámetros, curvas y configuración del ajuste, para poder replicarlo">Descargar ajuste (JSON)</button>
         <button class="ghost" id="csv">Descargar resultados (CSV)</button>
@@ -635,8 +646,66 @@ function show(d, scroll = true) {
   $("metrics").innerHTML += sensBlock(d);
   sortable($("mtab"));
   renderParams(d, ok);
+  alSetup(d, ok);
   $("res").hidden = false; if (scroll) $("res").scrollIntoView({behavior:"smooth", block:"start"});
 }
+
+// Exploración del orden fraccionario α
+const ALPHA_MODELS = ["SpringPot", "FractionalMaxwellGel", "FractionalKelvinVoigtS", "FractionalZenerSolidS"];
+const ALNAME = {E:"E", E_r:"E<sub>r</sub>", E_u:"E<sub>u</sub>", tau:"τ", tau_sigma:"τ<sub>σ</sub>", tau_epsilon:"τ<sub>ε</sub>", V:"V"};
+let AL = null;
+function alSetup(d, ok) {
+  const fits = (/^(creep|relaxation)$/.test(d.test) && d.pyrheo ? ok.filter(r => ALPHA_MODELS.includes(r.model) && r.params.alpha != null) : [])
+    .sort((a, b) => (b.recomendado ? 1 : 0) - (a.recomendado ? 1 : 0) || (a.bic ?? Infinity) - (b.bic ?? Infinity));
+  $("alw").hidden = !fits.length; $("alw").open = false;
+  AL = fits.length ? {d, fits, color:new Map(ok.map((r, k) => [r, COLORS[k % COLORS.length]])), busy:false, again:false} : null;
+  if (!AL) return;
+  $("almodel").innerHTML = fits.map((r, i) => `<option value="${i}">${r.recomendado ? "★ " : ""}${esc(pretty(r.model))}</option>`).join("");
+  $("almodel").value = 0;
+  alModel();
+}
+function alModel() {
+  const r = AL.fits[+$("almodel").value];
+  $("alpha").value = r.params.alpha; AL.fitRms = null; $("alval").textContent = (+r.params.alpha).toFixed(3);
+  if ($("alw").open) alRun();
+}
+const relRms = (y, m) => { const e = y.map((v, i) => m[i] == null ? null : (v - m[i]) / v).filter(v => v != null);
+  return e.length ? Math.sqrt(e.reduce((s, v) => s + v * v, 0) / e.length) * 100 : null; };
+async function alRun() {
+  if (!AL) return;
+  if (AL.busy) { AL.again = true; return; }
+  AL.busy = true;
+  const d = AL.d, r = AL.fits[+$("almodel").value], a = +$("alpha").value, xc = r.curve_x;
+  $("alval").textContent = a.toFixed(3);
+  try {
+    const res = await fetch("/api/alpha", {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({test:d.test, model:r.model, params:r.params, alpha:a, x:[...xc, ...d.x]})}), j = await res.json();
+    if (!res.ok) throw new Error(typeof j.detail === "string" ? j.detail : "No se pudo calcular la curva.");
+    const yc = j.y.slice(0, xc.length), rms = relRms(d.ys[0], j.y.slice(xc.length));
+    if (AL.fitRms === null && Math.abs(a - r.params.alpha) < 5e-4) AL.fitRms = rms;
+    const tens = d.modo === "tension", U = k => !tens ? "" : k === "V" ? " MPa·s<sup>α</sup>" : k.startsWith("tau") ? " s" : " MPa";
+    $("alinfo").innerHTML = `RMS contra tus datos: <b>${fmt(rms)} %</b>` + (AL.fitRms != null ? ` (con α ajustado = ${(+r.params.alpha).toFixed(3)}: ${fmt(AL.fitRms)} %)` : "") +
+      `<br>Fijos: ${Object.entries(j.fijos).map(([k, v]) => `${ALNAME[k] || esc(k)} = ${fmt(v)}${U(k)}`).join(", ")}` +
+      (r.model === "SpringPot" ? `. El Springpot solo tiene V y α: con V fijo, las curvas se cruzan cerca de t = 1${tens ? " s" : ""}.` : "");
+    // eje vertical: datos y curva, hasta 2 décadas fuera de los datos
+    const fg = "#17222d", grid = "#d9e1e7", L = v => v.filter(y => y > 0).map(Math.log10);
+    const ld = L(d.ys[0]), lc = L(yc), dlo = Math.min(...ld), dhi = Math.max(...ld);
+    const lo = Math.max(dlo - 2, Math.min(dlo, ...lc)) - 0.1, hi = Math.min(dhi + 2, Math.max(dhi, ...lc)) + 0.1;
+    Plotly.react("alplot", [
+      {x:d.x, y:d.ys[0], mode:"markers", name:"Datos", marker:{size:6, color:"#17222d", opacity:.6}},
+      {x:xc, y:r.curve_y[0], mode:"lines", name:`Ajuste (α = ${(+r.params.alpha).toFixed(3)})`, line:{color:"#8a97a3", width:2, dash:"dash"}},
+      {x:xc, y:yc, mode:"lines", name:`α = ${a.toFixed(3)}`, line:{color:AL.color.get(r), width:2.6}}],
+      {xaxis:{type:"log", title:(d.axes || AXES[d.test])[0], color:fg, gridcolor:grid},
+       yaxis:{type:"log", title:(d.axes || AXES[d.test])[1], color:fg, gridcolor:grid, range:[lo, hi]},
+       paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:10, r:10}, legend:LEG}, {responsive:true});
+  } catch (e) { $("alinfo").innerHTML = `<span style="color:var(--acc2)">${esc(e.message)}</span>`; }
+  AL.busy = false;
+  if (AL.again) { AL.again = false; alRun(); }
+}
+$("alpha").oninput = alRun;
+$("almodel").onchange = alModel;
+$("alreset").onclick = () => { if (AL) { $("alpha").value = AL.fits[+$("almodel").value].params.alpha; alRun(); } };
+$("alw").ontoggle = () => { if ($("alw").open) alRun(); };
 
 // Ordena la tabla al hacer clic en un encabezado; la primera columna regresa al orden original
 function sortable(tb) {

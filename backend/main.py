@@ -10,11 +10,12 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from typing import Dict
+from typing import Dict, List
 
 import tensile as tensile_d638
 import hiperelastico
-from engine import IMPORT_ERROR, PYRHEO, available_models, fit_settings, predict_response, recommend, run_fit
+import modelos_doctor
+from engine import IMPORT_ERROR, PYRHEO, available_models, fit_settings, model_eval, predict_response, recommend, run_fit
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_POINTS = 150  # intervalos logarítmicos que se ajustan
@@ -588,6 +589,38 @@ def predict(q: PredictIn):
         raise HTTPException(400, str(e))
     clean = lambda v: [float(a) if np.isfinite(a) and a > 0 else None for a in v]
     return {"x": x.tolist(), "ys": [clean(y) for y in ys], "target": q.target, "model": q.model}
+
+
+ALPHA_MODELS = ("SpringPot", "FractionalMaxwellGel", "FractionalKelvinVoigtS", "FractionalZenerSolidS")
+
+
+class AlphaIn(BaseModel):
+    test: str  # "creep" o "relaxation"
+    model: str
+    params: Dict[str, float]  # parámetros ajustados de pyRheo
+    alpha: float
+    x: List[float]
+
+
+@app.post("/api/alpha")
+def alpha_curve(q: AlphaIn):
+    """Evalúa el modelo con otro alpha y los demás parámetros del doctor fijos."""
+    if not PYRHEO:
+        raise HTTPException(400, "Necesita pyRheo instalado en el servidor.")
+    if q.test not in ("creep", "relaxation") or q.model not in ALPHA_MODELS:
+        raise HTTPException(400, "Modelo no válido.")
+    if not (0.01 <= q.alpha <= 0.99):
+        raise HTTPException(400, "α debe estar entre 0.01 y 0.99.")
+    x = np.asarray(q.x, float)
+    if not (1 <= len(x) <= 2000) or not np.all(np.isfinite(x) & (x > 0)):
+        raise HTTPException(400, "Los tiempos deben ser positivos (de 1 a 2000 valores).")
+    try:
+        prim = {**modelos_doctor.to_doctor(q.test, q.model, q.params)[0], "alpha": q.alpha}
+        y = model_eval(q.test, q.model, modelos_doctor.to_native(q.test, q.model, prim), x)
+    except Exception as e:
+        raise HTTPException(400, str(e))
+    return {"y": [float(v) if np.isfinite(v) and v > 0 else None for v in y],
+            "fijos": {k: v for k, v in prim.items() if k != "alpha"}}
 
 
 @app.get("/")

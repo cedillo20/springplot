@@ -209,3 +209,23 @@ def test_cobertura_del_ic95():
     lo = 0.90 if reps >= 200 else 0.85
     for k, h in hits.items():
         assert lo <= h / reps <= 1.0, (k, h / reps)
+
+
+# Exploración de alpha
+@pytest.mark.parametrize("test,model,d", CASES)
+def test_api_alpha_cambia_solo_alpha(test, model, d):
+    t = np.logspace(-1, 3, 30)
+    native = md.to_native(test, model, d)
+    for a in (d["alpha"], 0.7):
+        r = client.post("/api/alpha", json={"test": test, "model": model, "params": native, "alpha": a, "x": t.tolist()})
+        assert r.status_code == 200, r.text
+        j = r.json()
+        assert j["fijos"] == pytest.approx({k: v for k, v in d.items() if k != "alpha"}, rel=1e-9)
+        assert np.allclose(j["y"], _eval(test, model, {**d, "alpha": a}, t), rtol=1e-9)
+
+
+def test_api_alpha_rechaza_entradas_invalidas():
+    p = {"G_s": 20.0, "V": 50.0, "alpha": 0.4}
+    base = {"test": "creep", "model": "FractionalMaxwellGel", "params": p, "alpha": 0.5, "x": [1.0, 10.0]}
+    for cambio in ({"alpha": 1.0}, {"model": "Maxwell"}, {"test": "saos"}, {"x": [0.0, 1.0]}):
+        assert client.post("/api/alpha", json={**base, **cambio}).status_code == 400
