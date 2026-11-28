@@ -185,7 +185,7 @@ small{color:var(--mute)}
         <div id="resplot" style="height:240px"></div>
       </div>
       <details id="alw" class="fold" open hidden><summary>Explorar el orden fraccionario α</summary>
-        <small>Cambia α y deja los demás parámetros fijos en sus valores ajustados (notación del doctor), para ver cómo cambia la curva. Es una exploración del modelo, no un ajuste; no está normada por ASTM.</small>
+        <small>Cambia α y deja los demás parámetros fijos en sus valores ajustados, para ver cómo cambia la curva. Es una exploración del modelo, no un ajuste; no está normada por ASTM.</small>
         <div class="g2">
           <div><label for="almodel">Modelo</label><select id="almodel"></select></div>
           <div><label for="alpha">α = <span id="alval"></span></label><input type="range" id="alpha" min="0.01" max="0.99" step="0.001">
@@ -280,8 +280,30 @@ const LABELS = {relaxation:["Columna de tiempo","Columna G(t) o E(t)"],creep:["C
 const AXES = {relaxation:["t [s]","G(t) [Pa]"],creep:["t [s]","J(t) [1/Pa]"],saos:["ω [rad/s]","G′, G″ [Pa]"],steady:["γ̇ [1/s]","η [Pa·s]"],tension:["Deformación [%]","Esfuerzo [MPa]"]};
 const COLORS = ["#0b6b3a","#c2571a","#1f5f99","#7a3fa0","#b08a00","#555","#d62728","#17a2b8","#8c564b","#e377c2"];
 // Leyenda como panel de botones; la instrucción se quita en las imágenes descargadas
-const LEG = {orientation:"h", y:-0.24, bgcolor:"#f3f8f4", bordercolor:"#b9cfbf", borderwidth:1, font:{size:12.5},
+const LEG = {orientation:"h", bgcolor:"#f3f8f4", bordercolor:"#b9cfbf", borderwidth:1, font:{size:12.5},
   title:{text:"<b>Clic</b> en un elemento para ocultarlo o mostrarlo · <b>doble clic</b> para ver solo ese", side:"top", font:{size:12, color:"#5d6b63"}}};
+// Leyenda debajo del título del eje x, en tantas columnas como quepan; la altura de la gráfica crece con la leyenda
+const LEGPX = {};
+function withLegend(id, traces, layout, plotH) {
+  const div = $(id), names = traces.filter(t => t.showlegend !== false && t.name).map(t => String(t.name).replace(/<[^>]+>/g, ""));
+  const ctx = (withLegend.c ||= document.createElement("canvas").getContext("2d"));
+  ctx.font = '12.5px "Public Sans", sans-serif';
+  // entrywidth es el ancho del texto; cada elemento suma unos 56 px de símbolo y separación; las columnas caben en el área de la gráfica
+  const ew = Math.ceil(Math.max(60, ...names.map(s => ctx.measureText(s).width)) + 10), colW = ew + 56, width = (div.clientWidth || 700) - 100;
+  const cols = Math.max(1, Math.min(names.length, Math.floor(width / colW))), leg = 34 + Math.ceil(names.length / cols) * 21, h = plotH + leg;
+  div.style.height = h + "px"; LEGPX[id] = {leg, plotH};
+  return {...layout, height:h, margin:{...layout.margin, b:72 + leg},
+    legend:{...LEG, xref:"container", x:0, xanchor:"left", yref:"container", y:leg / h, yanchor:"top", entrywidth:ew, entrywidthmode:"pixels"}};
+}
+// Ajusta la altura a la leyenda ya dibujada (la altura de cada renglón depende de los símbolos)
+function fitLegend(id) {
+  const div = $(id), box = div.querySelector(".legend .scrollbox"), L = LEGPX[id];
+  if (!box || !L) return;
+  const leg = Math.ceil(box.getBBox().height) + 14;
+  if (Math.abs(leg - L.leg) < 3) return;
+  const h = L.plotH + leg; L.leg = leg; div.style.height = h + "px";
+  return Plotly.relayout(div, {height:h, "margin.b":72 + leg, "legend.y":leg / h});
+}
 
 // Nombres para mostrar de los modelos
 const LBL = {auto:"Automático (sugerido por pyRheo)", Maxwell:"Maxwell", SpringPot:"Springpot (Scott Blair)",
@@ -447,7 +469,7 @@ async function runTensile() {
 
 function renderTension(L, scroll = true) {
   const d = L.d638, xlab = L.xlabel, sec = L.meta.secante_designada, nominal = /nominal/.test(xlab);
-  $("res").hidden = false; $("resw").hidden = true; $("prevd").open = false;
+  $("res").hidden = false; $("resw").hidden = true; $("alw").hidden = true; $("prevd").open = false;
   const traces = [];
   d.results.forEach((s, k) => {
     const c = COLORS[k % COLORS.length];
@@ -461,8 +483,8 @@ function renderTension(L, scroll = true) {
       traces.push({x:H.curvas.deformacion, y:H.curvas[m], mode:"lines", name:`${s.sample} · ${nm}`, legendgroup:`${s.sample}-${m}`,
         line:{color:c, width:1.6, dash}, hovertemplate:`${nm}<br>%{y:.3g} MPa · %{x:.3g} %<extra></extra>`}));
   });
-  Plotly.newPlot("plot", traces, {xaxis:{title:xlab, gridcolor:"#d9e1e7"}, yaxis:{title:AXES.tension[1], gridcolor:"#d9e1e7"},
-    paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:"#17222d"}, margin:{t:10, r:10}, legend:LEG}, {responsive:true});
+  Plotly.newPlot("plot", traces, withLegend("plot", traces, {xaxis:{title:xlab, gridcolor:"#d9e1e7"}, yaxis:{title:AXES.tension[1], gridcolor:"#d9e1e7"},
+    paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:"#17222d"}, margin:{t:10, r:10}}, 400), {responsive:true}).then(() => fitLegend("plot"));
   // tres cifras significativas (11.2, 11.4); desviación estándar con dos (11.7)
   // toPrecision conserva los ceros finales
   const sig = n => v => (v === null || v === undefined || !isFinite(v)) ? "—" : (Math.abs(v) >= 1e5 || (v !== 0 && Math.abs(v) < 1e-3)) ? Number(v).toExponential(n - 1) : Number(v).toPrecision(n);
@@ -576,9 +598,9 @@ function show(d, scroll = true) {
     line:{color:COLORS[k % COLORS.length], width:2.2, dash:i ? "dash" : "solid"}})));
   const dark = false, fg = dark ? "#e6edf2" : "#17222d";
   const ax = d.axes || AXES[d.test];
-  Plotly.newPlot("plot", traces, {xaxis:{type:"log", title:ax[0], color:fg, gridcolor:dark ? "#2b3946" : "#d9e1e7"},
+  Plotly.newPlot("plot", traces, withLegend("plot", traces, {xaxis:{type:"log", title:ax[0], color:fg, gridcolor:dark ? "#2b3946" : "#d9e1e7"},
     yaxis:{type:"log", title:ax[1], color:fg, gridcolor:dark ? "#2b3946" : "#d9e1e7"},
-    paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:10, r:10}, legend:LEG}, {responsive:true});
+    paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:10, r:10}}, 400), {responsive:true}).then(() => fitLegend("plot"));
 
   // Residuos con los colores de las curvas; en SAOS, G″ discontinua
   const rtr = [];
@@ -691,13 +713,14 @@ async function alRun() {
     const fg = "#17222d", grid = "#d9e1e7", L = v => v.filter(y => y > 0).map(Math.log10);
     const ld = L(d.ys[0]), lc = L(yc), dlo = Math.min(...ld), dhi = Math.max(...ld);
     const lo = Math.max(dlo - 2, Math.min(dlo, ...lc)) - 0.1, hi = Math.min(dhi + 2, Math.max(dhi, ...lc)) + 0.1;
-    Plotly.react("alplot", [
+    const tr = [
       {x:d.x, y:d.ys[0], mode:"markers", name:"Datos", marker:{size:6, color:"#17222d", opacity:.6}},
       {x:xc, y:r.curve_y[0], mode:"lines", name:`Ajuste (α = ${(+r.params.alpha).toFixed(3)})`, line:{color:"#8a97a3", width:2, dash:"dash"}},
-      {x:xc, y:yc, mode:"lines", name:`α = ${a.toFixed(3)}`, line:{color:AL.color.get(r), width:2.6}}],
+      {x:xc, y:yc, mode:"lines", name:`α = ${a.toFixed(3)}`, line:{color:AL.color.get(r), width:2.6}}];
+    Plotly.react("alplot", tr, withLegend("alplot", tr,
       {xaxis:{type:"log", title:(d.axes || AXES[d.test])[0], color:fg, gridcolor:grid},
        yaxis:{type:"log", title:(d.axes || AXES[d.test])[1], color:fg, gridcolor:grid, range:[lo, hi]},
-       paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:10, r:10}, legend:LEG}, {responsive:true});
+       paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:10, r:10}}, 350), {responsive:true}).then(() => fitLegend("alplot"));
   } catch (e) { $("alinfo").innerHTML = `<span style="color:var(--acc2)">${esc(e.message)}</span>`; }
   AL.busy = false;
   if (AL.again) { AL.again = false; alRun(); }
@@ -946,7 +969,8 @@ const plotImage = async format => {
   const gd = $("plot"), title = {text:esc(plotTitle()), font:{size:20, color:"#17222d"}, x:0.5, xanchor:"center"};
   const base = {paper_bgcolor:"#ffffff", plot_bgcolor:"#ffffff", font:gd.layout.font,
     legend:{...gd.layout.legend, title:{text:""}, bgcolor:"rgba(0,0,0,0)", borderwidth:0}};
-  let data = gd.data, layout = {...gd.layout, ...base, title, margin:{...gd.layout.margin, t:70}}, height = 760;
+  let data = gd.data, height = 760,
+    layout = {...gd.layout, ...base, height, title, margin:{...gd.layout.margin, t:70}, legend:{...base.legend, y:(LEGPX.plot ? LEGPX.plot.leg : 0) / height}};
   const rp = $("resplot");
   if (!$("resw").hidden && rp.data) {
     const ry = rp.layout.yaxis, mx = gd.layout.xaxis;
@@ -1171,10 +1195,10 @@ $("pred").onclick = async () => {
     win.forEach((w, i) => traces.push({x:[w, w], y:[ymin, ymax], mode:"lines", name:"Rango cubierto por el ensayo", legendgroup:"win", showlegend:i === 0,
       line:{color:"#8a97a3", width:1.5, dash:"dashdot"}, hoverinfo:"skip"}));
     $("predsec").hidden = false;
-    Plotly.newPlot("predplot", traces, {xaxis:{type:"log", title:t === "saos" ? "ω [rad/s]" : "t [s]", color:fg, gridcolor:grid},
+    Plotly.newPlot("predplot", traces, withLegend("predplot", traces, {xaxis:{type:"log", title:t === "saos" ? "ω [rad/s]" : "t [s]", color:fg, gridcolor:grid},
       yaxis:{type:"log", title:ytitle, color:fg, gridcolor:grid},
       yaxis2:{type:"log", title:"tan δ", overlaying:"y", side:"right", color:fg, showgrid:false},
-      paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:10, r:t === "saos" ? 60 : 10}, legend:LEG}, {responsive:true});
+      paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:10, r:t === "saos" ? 60 : 10}}, 400), {responsive:true}).then(() => fitLegend("predplot"));
     $("predh").textContent = `Predicción: ${PT[t]}`;
     $("prednote").textContent = `Modelo ${pretty(fit.model)} ajustado a ${PT[fitLast().test].split(" — ")[1]} (` +
       Object.entries(fit.params).map(([k, v]) => `${k} = ${fmt(v)}`).join(", ") +
