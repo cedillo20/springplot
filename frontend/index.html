@@ -47,7 +47,14 @@ label{display:block;font-weight:500;margin:12px 0 4px}
 select,input[type=file],input[type=number]{width:100%;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);font:inherit}
 .drop{border:1.5px dashed var(--acc);border-radius:6px;padding:16px;text-align:center;color:var(--mute);cursor:pointer}
 .drop.on{background:color-mix(in srgb,var(--acc) 10%,transparent)}
-.models{display:grid;gap:2px}.models .recopt{padding:6px 8px;margin-bottom:4px;border:1px solid var(--acc);border-radius:4px;background:color-mix(in srgb,var(--acc) 8%,#fff)}.models label{font-weight:400;margin:0;display:flex;gap:8px;align-items:center}.models .mgrp{display:block;grid-column:1/-1;margin:8px 0 2px;color:var(--mute);font-weight:600}
+.models{display:grid;gap:2px}.models label{font-weight:400;margin:0;display:flex;gap:8px;align-items:center}
+.models .recopt{display:block;padding:8px 10px;margin-bottom:4px;border:1px solid var(--acc);border-radius:4px;background:color-mix(in srgb,var(--acc) 8%,#fff)}
+.models .recopt span{display:flex;gap:8px;align-items:center}.models .recopt small{display:block;margin-top:4px}
+details>summary{cursor:pointer}
+.fold{margin-top:8px}.fold>summary{color:var(--mute);font-weight:600;font-size:13.5px;padding:4px 0}.fold>label:first-of-type{margin-top:4px}
+details.pcard>summary{list-style-position:outside;margin-left:16px}details.pcard>summary h3{display:inline-flex;margin:0}details.pcard[open]>summary h3{margin-bottom:6px}
+#prevd>summary h2{display:inline;margin:0}#prevd>summary small{margin-left:8px}#prevd[open]>summary{margin-bottom:10px}
+th.sort{cursor:pointer;user-select:none}th.sort:hover{color:var(--acc)}th.sort[data-dir]::after{content:" " attr(data-dir)}
 button{font:600 15px "Public Sans";padding:10px 16px;border-radius:4px;border:1px solid var(--acc);background:var(--acc);color:var(--bg);cursor:pointer}
 button:hover{filter:brightness(.92)}
 button.ghost{background:transparent;color:var(--acc)}
@@ -142,6 +149,7 @@ small{color:var(--mute)}
     <div class="models" id="models"></div>
     <label id="trw" style="display:flex;gap:8px;font-weight:400;margin-top:12px" hidden><input type="checkbox" id="trim" checked> Usar solo la parte útil (quita la rampa de carga y reinicia el tiempo)</label>
     <label id="sensw" style="display:flex;gap:8px;font-weight:400;margin-top:4px" hidden><input type="checkbox" id="sens" checked> Prueba de sensibilidad a la rampa: ajustar otra vez desde 10·t₁ y comparar (solo archivos FIME)</label>
+    <details id="advw" class="fold"><summary>Ajustes avanzados <span id="advs" style="font-weight:400"></span></summary>
     <div id="wmw"><label for="wmode">Ponderación del ajuste</label>
       <select id="wmode"><option value="decada">Igual peso por década</option><option value="todos">Todas las observaciones (como pyRheo)</option><option value="incertidumbre">Incertidumbre de cada intervalo (1/SE²)</option></select>
       <small>Los datos se promedian en intervalos logarítmicos. «Igual peso por década» da la misma importancia a cada escala de tiempo;
@@ -150,6 +158,7 @@ small{color:var(--mute)}
     <div id="tolw"><label for="tolpct">Incertidumbre de medición [%]</label><input type="number" id="tolpct" value="1" min="0.01" max="50" step="any">
       <small>Error relativo que tu ensayo no puede resolver. Se recomienda el modelo más simple cuyo error RMS no la supera: una mejora menor no puede atribuirse al material.
       1 % es el error admitido en la fuerza por ASTM E4; usa el de tu equipo (certificado de calibración) si lo conoces. Declárala en tu reporte.</small></div>
+    </details>
     <div id="secw" hidden><label for="secant">Deformación designada para módulo secante [%]</label><input type="number" id="secant" value="1" min="0.01" max="100" step="any">
       <small>Solo se usa si una probeta no tiene porción lineal (ASTM D638, 11.5). Debe reportarse junto con el módulo.</small>
       <label for="hmax" style="margin-top:10px">Deformación máxima del ajuste hiperelástico [%]</label><input type="number" id="hmax" placeholder="toda la rama de carga" min="0.1" step="any">
@@ -163,7 +172,7 @@ small{color:var(--mute)}
   </section>
 
   <div class="stack">
-    <section id="prev" hidden><h2>Vista previa</h2><div class="scroll" id="prevt"></div></section>
+    <section id="prev" hidden><details id="prevd" open><summary><h2>Vista previa</h2><small id="previnfo"></small></summary><div class="scroll" id="prevt"></div></details></section>
     <section id="res" hidden>
       <div class="hrow">
         <h2>Curvas</h2>
@@ -299,24 +308,42 @@ function renderModels() {
   const recList = (status && status.recommend_models && status.recommend_models[t]) || [];
   const shown = list.filter(m => m !== "auto");
   $("models").innerHTML = (t === "tension" ? "" :
-    `<label class="recopt"><input type="checkbox" id="recall" checked> <b>★ Recomendado</b>: probar todos los modelos y elegir el más simple que reproduce tus datos dentro de la incertidumbre de medición, con sus parámetros determinados</label>`) +
+    `<label class="recopt"><span><input type="checkbox" id="recall" checked> <b>★ Recomendado</b></span>` +
+    `<small>Prueba todos los modelos y elige el más simple que reproduce tus datos dentro de la incertidumbre de medición, con sus parámetros determinados.</small></label>`) +
     (() => {
       const box = m => `<label><input type="checkbox" class="mchk" value="${m}" ${recList.includes(m) ? "checked" : ""}> ${esc(pretty(m))}</label>`;
+      const fold = (title, ms) => `<details class="fold mfold"><summary>${title} <span class="mcnt" style="font-weight:400"></span></summary>${ms.map(box).join("")}</details>`;
       const main = shown.filter(m => MAIN_FAMILY.includes(m)), rest = shown.filter(m => !MAIN_FAMILY.includes(m));
-      if (!(t === "creep" || t === "relaxation") || !main.length) return shown.map(box).join("");
-      return `<small class="mgrp">Familia de un solo orden α (resortes + springpot; notación E, τ, α)</small>` + main.map(box).join("") +
-        `<small class="mgrp">Clásicos y de dos springpots (prueba de robustez)</small>` + rest.map(box).join("");
+      if (!(t === "creep" || t === "relaxation") || !main.length) return fold("Modelos", shown);
+      return fold("Familia de un solo orden α (resortes + springpot; notación E, τ, α)", main) +
+        fold("Clásicos y de dos springpots (prueba de robustez)", rest);
     })();
-  if ($("recall")) {
-    $("recall").onchange = () => document.querySelectorAll("#models .mchk").forEach(i => i.checked = $("recall").checked && recList.includes(i.value));
-    document.querySelectorAll("#models .mchk").forEach(i => i.onchange = () => {
-      $("recall").checked = [...document.querySelectorAll("#models .mchk")].every(c => c.checked === recList.includes(c.value));
-    });
-  }
+  document.querySelectorAll("#models .mchk").forEach(i => i.onchange = () => {
+    if ($("recall")) $("recall").checked = [...document.querySelectorAll("#models .mchk")].every(c => c.checked === recList.includes(c.value));
+    modelCounts();
+  });
+  if ($("recall")) $("recall").onchange = () => {
+    document.querySelectorAll("#models .mchk").forEach(i => i.checked = $("recall").checked && recList.includes(i.value));
+    modelCounts();
+  };
+  modelCounts();
   $("xl").textContent = LABELS[t][0]; $("yl").textContent = LABELS[t][1];
-  $("y2w").hidden = t !== "saos"; $("trw").hidden = !(t === "relaxation" || t === "creep"); $("sensw").hidden = $("trw").hidden; $("secw").hidden = t !== "tension"; $("wmw").hidden = t === "tension"; $("tolw").hidden = t === "tension";
+  $("y2w").hidden = t !== "saos"; $("trw").hidden = !(t === "relaxation" || t === "creep"); $("sensw").hidden = $("trw").hidden; $("secw").hidden = t !== "tension"; $("advw").hidden = t === "tension";
   guessCols();
 }
+// Cuántos modelos están marcados en cada grupo
+function modelCounts() {
+  document.querySelectorAll("#models .mfold").forEach(g => {
+    const c = [...g.querySelectorAll(".mchk")];
+    g.querySelector(".mcnt").textContent = `· ${c.filter(i => i.checked).length} de ${c.length}`;
+  });
+}
+// Valores actuales de los ajustes avanzados
+function advSummary() {
+  $("advs").textContent = `· ${$("wmode").selectedOptions[0].textContent.toLowerCase()} · ${$("tolpct").value || "1"} %`;
+}
+$("wmode").onchange = $("tolpct").oninput = advSummary;
+advSummary();
 $("test").onchange = renderModels;
 
 function guessCols() {
@@ -379,8 +406,9 @@ function renderPreview(d) {
   renderModels();
   if (fits) { if (g.x) $("xc").value = g.x; if (g.y) $("yc").value = g.y; if (g.y2) $("y2c").value = g.y2; }
   $("prevt").innerHTML = `<table><tr>${d.columns.map(c => `<th>${esc(c)}</th>`).join("")}</tr>` +
-    d.head.map(r => `<tr>${r.map(v => `<td>${v === null ? "" : esc(v)}</td>`).join("")}</tr>`).join("") + `</table><small>${d.rows} filas de datos${d.format ? " · formato " + esc(d.format) : ""}${g.test ? " · ensayo detectado: " + esc(TESTNAME[g.test]) : ""}</small>`;
-  $("prev").hidden = false; $("run").disabled = false;
+    d.head.map(r => `<tr>${r.map(v => `<td>${v === null ? "" : esc(v)}</td>`).join("")}</tr>`).join("") + `</table>`;
+  $("previnfo").textContent = `${d.rows} filas de datos${d.format ? " · formato " + d.format : ""}${g.test ? " · ensayo detectado: " + TESTNAME[g.test] : ""}`;
+  $("prevd").open = true; $("prev").hidden = false; $("run").disabled = false;
 }
 
 async function runTensile() {
@@ -408,7 +436,7 @@ async function runTensile() {
 
 function renderTension(L, scroll = true) {
   const d = L.d638, xlab = L.xlabel, sec = L.meta.secante_designada, nominal = /nominal/.test(xlab);
-  $("res").hidden = false; $("resw").hidden = true;
+  $("res").hidden = false; $("resw").hidden = true; $("prevd").open = false;
   const traces = [];
   d.results.forEach((s, k) => {
     const c = COLORS[k % COLORS.length];
@@ -523,7 +551,7 @@ $("run").onclick = async () => {
 };
 
 function show(d, scroll = true) {
-  $("hyper").innerHTML = "";
+  $("hyper").innerHTML = ""; $("prevd").open = false;
   $("res").hidden = false;  // visible antes de dibujar para que Plotly mida el ancho
   $("mh").textContent = "Comparación de modelos"; $("ph").textContent = "Parámetros";
   $("mnote").innerHTML = "RMS y P95: error relativo sobre <b>todas</b> las observaciones válidas (no solo los promedios ajustados); son las métricas más directas para comparar modelos. " +
@@ -584,7 +612,8 @@ function show(d, scroll = true) {
   const chi = d.results.some(r => r.chi2_red != null);
   const mseU = d.modo === "tension" ? (d.test === "creep" ? " [MPa⁻²]" : d.test === "relaxation" ? " [MPa²]" : "") : "";
   const warnDef = d.aviso_deformacion ? `<div class="msg err" style="margin:0 0 10px">⚠ ${esc(d.aviso_deformacion)}</div>` : "";
-  $("metrics").innerHTML = warnDef + recBox + `<div class="scroll"><table><tr><th>Modelo</th>` +
+  $("metrics").innerHTML = warnDef + recBox + `<small>Orden: primero el recomendado y después de menor a mayor BIC. Haz clic en un encabezado para ordenar por esa columna; en «Modelo» vuelve a este orden.</small>` +
+    `<div class="scroll"><table id="mtab"><tr><th>Modelo</th>` +
     `<th title="AICc - mínimo AICc. AICc = n ln(RSS_w/n) + 2k + 2k(k+1)/(n-k-1), con n = intervalos ajustados">ΔAICc</th>` +
     `<th title="Peso de Akaike: probabilidad relativa de que sea el mejor modelo del conjunto, w ∝ exp(-ΔAICc/2)">w<sub>Akaike</sub></th>` +
     `<th title="BIC - BIC del recomendado. BIC = n ln(RSS_w/n) + k ln n">ΔBIC</th>` +
@@ -604,8 +633,25 @@ function show(d, scroll = true) {
     `</table></div><small>Compara AICc/BIC solo entre modelos ajustados con los mismos datos, ventana y pesos. R², AAD y MSE se calculan sobre todas las observaciones (no sobre los promedios) para compararlos con los del doctor. ` +
     `ρ<sub>1</sub> &gt; 0.5 (en naranja): los residuos tienen tendencia; el error es sistemático, no ruido, y los IC reales son más amplios. Elige por AICc/BIC, residuos y parámetros determinados, no por R².</small>`;
   $("metrics").innerHTML += sensBlock(d);
+  sortable($("mtab"));
   renderParams(d, ok);
   $("res").hidden = false; if (scroll) $("res").scrollIntoView({behavior:"smooth", block:"start"});
+}
+
+// Ordena la tabla al hacer clic en un encabezado; la primera columna regresa al orden original
+function sortable(tb) {
+  const ths = [...tb.rows[0].cells], rows = [...tb.rows].slice(1), body = tb.rows[0].parentNode;
+  rows.forEach((r, i) => r.dataset.i = i);
+  let cur = 0, dir = 1;
+  ths.forEach((th, c) => { th.classList.add("sort"); th.onclick = () => {
+    dir = cur === c ? -dir : (/R²|Akaike/.test(th.textContent) ? -1 : 1); cur = c;
+    const key = r => c === 0 ? +r.dataset.i : r.cells.length === ths.length ? parseFloat(r.cells[c].textContent) : NaN;
+    const err = r => r.cells.length !== ths.length;
+    rows.sort((a, b) => { const x = key(a), y = key(b);
+      return (err(a) - err(b)) || (isNaN(x) - isNaN(y)) || (isNaN(x) ? 0 : (c === 0 ? 1 : dir) * (x - y)); });
+    rows.forEach(r => body.appendChild(r));
+    ths.forEach((h, k) => h.dataset.dir = k === c && c ? (dir > 0 ? "▲" : "▼") : "");
+  }; });
 }
 
 // Prueba de sensibilidad a la rampa
@@ -620,7 +666,7 @@ function sensBlock(d) {
       `</td><td>${fmt(r.desde_10t1)}</td><td>${r.cambio_pct == null ? "—" : (r.cambio_pct > 0 ? "+" : "") + r.cambio_pct.toFixed(1) + " %"}</td>` +
       `<td>${r.dentro_ic_principal === undefined ? "—" : r.dentro_ic_principal ? "sí" : "no"}</td>` +
       `<td style="color:${r.consistente === true ? "var(--acc)" : r.consistente === false ? "var(--acc2)" : "var(--mute)"}">${r.consistente === true ? `✓ ruido (z = ${r.z.toFixed(1)})` : r.consistente === false ? `✗ significativo (z = ${r.z.toFixed(1)})` : "no comparable"}</td></tr>`).join("");
-    return `<details style="margin-top:6px"${v.consistente === false ? " open" : ""}><summary>${v.consistente === true ? "✓" : v.consistente === false ? "⚠" : "—"} ${esc(pretty(m))}</summary>` +
+    return `<details style="margin-top:6px"><summary>${v.consistente === true ? "✓" : v.consistente === false ? "⚠" : "—"} ${esc(pretty(m))}</summary>` +
       `<div class="scroll"><table><tr><th>Parámetro</th><th>Ajuste principal</th><th>Desde 10·t₁</th><th>Cambio</th><th title="Informativo: el valor desde 10·t₁ cae dentro del IC 95 % del ajuste principal">¿En IC principal?</th><th title="z = |diferencia| / √(SE_principal² + SE₁₀ₜ₁²); significativo si z > 1.96">¿Diferencia mayor que el ruido?</th></tr>${rows}</table></div>` +
       `<small>${esc(v.conclusion)}</small></details>`;
   }).join("");
@@ -795,12 +841,14 @@ function renderParams(d, ok) {
     const doc = docBlock(d, r, lhs, tens);
     const ml = d.test.match(/creep|relaxation/) && (/E_\{/.test(tpl || "") || /E_\{/.test(DOC_EQ[key] || "")) ? "<br><small>E<sub>α</sub>(z): función de Mittag-Leffler, evaluada con el método exacto de Garrappa.</small>" : "";
     const nativeTbl = `<div class="scroll"><table><tr><th>Parámetro</th><th>Valor</th>${tens ? "<th>Unidades</th>" : ""}<th>Significado</th></tr>${rows}${der}</table></div>`;
-    return `<div class="pcard" style="--c:${color.get(r)}"><h3><span style="color:var(--c)">●</span>${esc(pretty(r.model))}${r.recomendado ? ` <span style="color:var(--acc)">★ recomendado</span>` : ""}` +
-      `<small>${r.todos && r.todos.r2 != null ? `R² ${r2f(r.todos.r2)} · AAD ${fmt(r.todos.aad_pct)} % · ` : `R² log ${r2f(r.r2_log)} · `}s<sub>res</sub> ${fmt(r.s_res_pct)} %${r.autocorrelacion_lag1 != null ? ` · ρ<sub>1</sub> ${r.autocorrelacion_lag1.toFixed(2)}` : ""}${r.peso_akaike !== undefined ? ` · w<sub>Akaike</sub> ${r.peso_akaike.toFixed(3)}` : ""}</small></h3>` +
+    const open = r === sorted[0];  // el recomendado, o el de menor BIC si no hay recomendación
+    return (r === sorted[1] ? `<small>Otros modelos: haz clic en uno para ver sus parámetros.</small>` : "") +
+      `<details class="pcard" style="--c:${color.get(r)}"${open ? " open" : ""}><summary><h3><span style="color:var(--c)">●</span>${esc(pretty(r.model))}${r.recomendado ? ` <span style="color:var(--acc)">★ recomendado</span>` : ""}` +
+      `<small>${r.todos && r.todos.r2 != null ? `R² ${r2f(r.todos.r2)} · AAD ${fmt(r.todos.aad_pct)} % · ` : `R² log ${r2f(r.r2_log)} · `}s<sub>res</sub> ${fmt(r.s_res_pct)} %${r.autocorrelacion_lag1 != null ? ` · ρ<sub>1</sub> ${r.autocorrelacion_lag1.toFixed(2)}` : ""}${r.peso_akaike !== undefined ? ` · w<sub>Akaike</sub> ${r.peso_akaike.toFixed(3)}` : ""}</small></h3></summary>` +
       ((r.avisos || []).length ? `<div class="msg err" style="margin:6px 0">${r.avisos.map(a => "⚠ " + esc(a)).join("<br>")}</div>` : "") +
       (LT(r).caracter ? `<div class="msg ${LT(r).respaldado === false ? "err" : "info"}" style="margin:6px 0"><b>A largo plazo el modelo supone: ${esc(LT(r).caracter)}</b> — ${esc(LT(r).descripcion)}.<br>${esc(LT(r).explicacion || "")}${LT(r).interpretacion ? "<br>" + esc(LT(r).interpretacion) : ""}</div>` : "") +
       (doc ? doc + `<details style="margin-top:8px"><summary><small>Parámetros internos de pyRheo (${Object.keys(P).join(", ")})</small></summary>${nativeTbl}</details>`
-           : `${eq}${nativeTbl}`) + `${ml}</div>`;
+           : `${eq}${nativeTbl}`) + `${ml}</details>`;
   }).join("");
   $("params").innerHTML = `<div class="pcards">${cards}</div><small>IC 95 %: intervalo de confianza aproximado (linealización del ajuste); supone que el modelo reproduce la forma de los datos, así que si los residuos muestran tendencia el intervalo real es más amplio. ` +
     `«No determinado»: el intervalo abarca más de un factor 2 (módulos y viscosidades) o más de ±0.1 (órdenes), o el parámetro quedó en un límite. ` +
@@ -999,6 +1047,7 @@ function restoreMode() {
     document.querySelectorAll("#models .mchk").forEach(i => i.checked = v.models.includes(i.value));
     if ($("recall")) $("recall").checked = !!v.rec;
   }
+  modelCounts(); advSummary();
   if (last) { if (last.test === "tension") renderTension(last, false); else show(last, false); }
   $("msg").innerHTML = S.msg || "";
 }
