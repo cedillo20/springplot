@@ -146,10 +146,10 @@ small{color:var(--mute)}
     <label for="xc" id="xl">Columna de tiempo</label><select id="xc"></select>
     <label for="yc" id="yl">Columna G(t)</label><select id="yc"></select>
     <div id="y2w" hidden><label for="y2c">Columna G″</label><select id="y2c"></select></div>
+    <label id="trw" style="display:flex;gap:8px;font-weight:400;margin-top:14px" hidden><input type="checkbox" id="trim" checked> Usar solo la parte útil (quita la rampa de carga y reinicia el tiempo)</label>
+    <label id="sensw" style="display:flex;gap:8px;font-weight:400;margin-top:4px" hidden><input type="checkbox" id="sens" checked> Prueba de sensibilidad a la rampa: ajustar otra vez desde 10·t₁ y comparar (solo archivos FIME)</label>
     <label id="mlab">Modelos</label>
     <div class="models" id="models"></div>
-    <label id="trw" style="display:flex;gap:8px;font-weight:400;margin-top:12px" hidden><input type="checkbox" id="trim" checked> Usar solo la parte útil (quita la rampa de carga y reinicia el tiempo)</label>
-    <label id="sensw" style="display:flex;gap:8px;font-weight:400;margin-top:4px" hidden><input type="checkbox" id="sens" checked> Prueba de sensibilidad a la rampa: ajustar otra vez desde 10·t₁ y comparar (solo archivos FIME)</label>
     <details id="advw" class="fold"><summary>Ajustes avanzados <span id="advs" style="font-weight:400"></span></summary>
     <div id="wmw"><label for="wmode">Ponderación del ajuste</label>
       <select id="wmode"><option value="decada">Igual peso por década</option><option value="todos">Todas las observaciones (como pyRheo)</option><option value="incertidumbre">Incertidumbre de cada intervalo (1/SE²)</option></select>
