@@ -1,19 +1,65 @@
-# PyRheo Web
+# SpringPlot
 
-Backend FastAPI + frontend HTML/JS (Plotly) para ajustar modelos reológicos con pyRheo.
+Página web para ajustar modelos viscoelásticos (fraccionarios y clásicos) a datos de creep, relajación, SAOS y flujo, y para analizar ensayos de tensión según ASTM D638-14.
+
+En línea: https://springplot.up.railway.app
+
+## Pestañas
+
+- **Ajuste de datos**: ajusta modelos de pyRheo a creep, relajación, SAOS o flujo estacionario. Muestra parámetros, intervalos de confianza, R², residuos y el modelo recomendado. Los parámetros se dan también en notación E, τ, α (springpot, FMM, KVF, ZFM).
+- **Tensión**: análisis ASTM D638-14 (módulo, cero corregido, resistencia, cedencia y ruptura) y ajuste Neo-Hookeano y Mooney-Rivlin. El ajuste hiperelástico no está normado por ASTM.
+- **Predicción**: evalúa un modelo ajustado en otra respuesta (creep, relajación o SAOS).
+- **Gráficas 3D**: superficies de E′, E″ y tan δ del Maxwell fraccionario (FMM) en función de ω y de α.
+
+## Archivos de entrada
+
+`.xlsx`, `.xls` o `.csv`.
+
+- **Formato FIME**:
+  - Fila 1: muestras (M1, M2, …); fila 2: nombres de columna; fila 3: unidades; desde la fila 4: datos.
+  - Se detecta el tipo de ensayo y, en creep y relajación, se corrige la rampa de carga.
+- **Otro formato**: una fila de encabezados y luego los datos; las columnas se eligen en la página.
 
 ## Correr en local
-    cd backend
-    python -m venv .venv && source .venv/bin/activate   # en Windows: .venv\Scripts\activate
-    pip install -r requirements.txt
-    uvicorn main:app --reload
-Abre http://127.0.0.1:8000
 
-Si `pyRheo` no se puede importar, la página sigue funcionando con modelos de respaldo
-(Maxwell, SpringPot, PowerLaw, Cross) y avisa en pantalla. Útil para probar la interfaz.
+En Windows, con Python 3.12: doble clic en `correr_local.bat`. Crea el entorno `.venv`, instala las dependencias y abre http://127.0.0.1:8000.
+
+A mano:
+
+    python -m venv .venv
+    .venv\Scripts\activate
+    pip install -r backend/requirements.txt
+    cd backend
+    uvicorn main:app --reload
+
+Si pyRheo no se puede importar, la página usa un respaldo con SciPy (Maxwell y SpringPot; PowerLaw y Cross en flujo) y lo indica en pantalla.
+
+## Pruebas
+
+    cd backend
+    python -m pytest tests
 
 ## Estructura
-- backend/main.py     endpoints: /api/status, /api/preview, /api/fit
-- backend/engine.py   ajuste (pyRheo real o respaldo SciPy), R², R² log, RSS ponderado
-- frontend/index.html subir archivo, elegir ensayo/columnas/modelos, curvas y tablas
 
+- `backend/main.py`: lectura de archivos, detección del formato FIME, corrección de rampa, recomendación de modelo y endpoints.
+- `backend/engine.py`: ajuste con pyRheo o con el respaldo de SciPy; métricas e intervalos de confianza.
+- `backend/varpro.py`: ajuste por proyección de variables (NNLS para los coeficientes, Nelder-Mead para α y τ).
+- `backend/modelos_doctor.py`: conversión de los parámetros de pyRheo a la notación E, τ, α.
+- `backend/tensile.py`: análisis ASTM D638-14.
+- `backend/hiperelastico.py`: ajuste Neo-Hookeano y Mooney-Rivlin.
+- `backend/tests/`: pruebas con pytest.
+- `frontend/index.html`: interfaz (Plotly y KaTeX).
+
+## Endpoints
+
+| Método | Ruta | Uso |
+|---|---|---|
+| GET | `/api/status` | Si pyRheo está disponible y los modelos de cada ensayo |
+| POST | `/api/preview` | Columnas, primeras filas, hojas y muestras del archivo |
+| POST | `/api/fit` | Ajuste de creep, relajación, SAOS o flujo |
+| POST | `/api/tensile` | Análisis de tensión D638 y ajuste hiperelástico |
+| POST | `/api/predict` | Evaluación de un modelo ajustado en otra respuesta |
+
+## Despliegue
+
+Railway construye la imagen con `Dockerfile` (configurado en `railway.json`) y despliega cada push a `main`. La revisión de salud usa `/api/status`.
