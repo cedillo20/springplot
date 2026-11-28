@@ -650,8 +650,8 @@ function show(d, scroll = true) {
     `<th title="AICc - mínimo AICc. AICc = n ln(RSS_w/n) + 2k + 2k(k+1)/(n-k-1), con n = intervalos ajustados">ΔAICc</th>` +
     `<th title="Peso de Akaike: probabilidad relativa de que sea el mejor modelo del conjunto, w ∝ exp(-ΔAICc/2)">w<sub>Akaike</sub></th>` +
     `<th title="BIC - BIC del recomendado. BIC = n ln(RSS_w/n) + k ln n">ΔBIC</th>` +
-    `<th title="R² = 1 - Σ(y - ŷ)² / Σ(y - ȳ)², sobre todas las observaciones (métrica del doctor)">R²</th>` +
-    `<th title="AAD = (1/N) Σ |(y - ŷ)/y| × 100, sobre todas las observaciones (métrica del doctor)">AAD [%]</th>` +
+    `<th title="R² = 1 - Σ(y - ŷ)² / Σ(y - ȳ)², sobre todas las observaciones">R²</th>` +
+    `<th title="AAD = (1/N) Σ |(y - ŷ)/y| × 100, sobre todas las observaciones">AAD [%]</th>` +
     `<th title="MSE = (1/N) Σ (y - ŷ)², sobre todas las observaciones; tiene unidades: no compares creep con relajación">MSE${mseU}</th>` +
     `<th title="Error relativo cuadrático medio sobre todas las observaciones (base de la recomendación)">RMS [%]</th>` +
     `<th title="Desviación estándar residual relativa = √(RSS_w/(n - k)) × 100">s<sub>res</sub> [%]</th>` +
@@ -663,7 +663,7 @@ function show(d, scroll = true) {
       `<td>${r.delta_aicc === undefined ? "—" : fmt(r.delta_aicc)}</td><td>${r.peso_akaike === undefined ? "—" : r.peso_akaike.toFixed(3)}</td>` +
       `<td>${r.delta_bic === undefined ? "—" : fmt(r.delta_bic)}</td><td>${r2f(T(r).r2 ?? r.r2)}</td><td>${fmt(T(r).aad_pct)}</td><td>${fmt(T(r).mse)}</td>` +
       `<td>${fmt(T(r).rms_pct)}</td><td>${fmt(r.s_res_pct)}</td><td style="${r.autocorrelacion_lag1 > 0.5 ? "color:var(--acc2)" : ""}">${r.autocorrelacion_lag1 == null ? "—" : r.autocorrelacion_lag1.toFixed(2)}</td>${chi ? `<td>${fmt(r.chi2_red)}</td>` : ""}</tr>`).join("") +
-    `</table></div><small>Compara AICc/BIC solo entre modelos ajustados con los mismos datos, ventana y pesos. R², AAD y MSE se calculan sobre todas las observaciones (no sobre los promedios) para compararlos con los del doctor. ` +
+    `</table></div><small>Compara AICc/BIC solo entre modelos ajustados con los mismos datos, ventana y pesos. R², AAD y MSE se calculan sobre todas las observaciones (no sobre los promedios). ` +
     `ρ<sub>1</sub> &gt; 0.5 (en naranja): los residuos tienen tendencia; el error es sistemático, no ruido, y los IC reales son más amplios. Elige por AICc/BIC, residuos y parámetros determinados, no por R².</small>`;
   $("metrics").innerHTML += sensBlock(d);
   sortable($("mtab"));
@@ -874,7 +874,7 @@ function docBlock(d, r, lhs, tens) {
   Object.entries(prim).forEach(([k, u]) => vals[k] = u.valor);
   const allDet = Object.values(prim).every(u => u.determinado);
   const tpl = DOC_EQ[`${d.test}:${r.model}`];
-  const eq = tpl ? `<div class="eq"><span class="lbl">Ecuación (notación del doctor, en tensión)</span>${tex(`${lhs}=${fillEq(tpl, vals, false)}`)}</div>` +
+  const eq = tpl ? `<div class="eq"><span class="lbl">Ecuación (en tensión)</span>${tex(`${lhs}=${fillEq(tpl, vals, false)}`)}</div>` +
     (allDet ? `<div class="eq"><span class="lbl">Con los parámetros ajustados</span>${tex(`${lhs}=${fillEq(tpl, vals, true)}`)}</div>`
             : `<div class="eq"><small>No se muestra la ecuación con valores: algunos parámetros no están determinados por tus datos.</small></div>`) : "";
   const row = (k, u, derived) => {
