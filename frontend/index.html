@@ -184,7 +184,7 @@ small{color:var(--mute)}
         <small><b>Residuos relativos:</b> (dato − modelo) / dato, en cada punto ajustado. Puntos repartidos al azar alrededor de 0 indican buen ajuste; una tendencia u onda indica que el modelo no reproduce la forma de la curva. Ocultar un modelo en la leyenda de arriba también lo oculta aquí.</small>
         <div id="resplot" style="height:240px"></div>
       </div>
-      <details id="alw" class="fold" hidden><summary>Explorar el orden fraccionario α</summary>
+      <details id="alw" class="fold" open hidden><summary>Explorar el orden fraccionario α</summary>
         <small>Cambia α y deja los demás parámetros fijos en sus valores ajustados (notación del doctor), para ver cómo cambia la curva. Es una exploración del modelo, no un ajuste; no está normada por ASTM.</small>
         <div class="g2">
           <div><label for="almodel">Modelo</label><select id="almodel"></select></div>
@@ -657,7 +657,7 @@ let AL = null;
 function alSetup(d, ok) {
   const fits = (/^(creep|relaxation)$/.test(d.test) && d.pyrheo ? ok.filter(r => ALPHA_MODELS.includes(r.model) && r.params.alpha != null) : [])
     .sort((a, b) => (b.recomendado ? 1 : 0) - (a.recomendado ? 1 : 0) || (a.bic ?? Infinity) - (b.bic ?? Infinity));
-  $("alw").hidden = !fits.length; $("alw").open = false;
+  $("alw").hidden = !fits.length; $("alw").open = true;
   AL = fits.length ? {d, fits, color:new Map(ok.map((r, k) => [r, COLORS[k % COLORS.length]])), busy:false, again:false} : null;
   if (!AL) return;
   $("almodel").innerHTML = fits.map((r, i) => `<option value="${i}">${r.recomendado ? "★ " : ""}${esc(pretty(r.model))}</option>`).join("");
