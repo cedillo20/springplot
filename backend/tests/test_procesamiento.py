@@ -120,3 +120,34 @@ def test_sensibilidad_detecta_un_sesgo_en_el_tramo_inicial():
     F = main._bin_and_fit("relaxation", data, "t", ["y"], "decada", ["FractionalMaxwellGel"])
     S = main.ramp_sensitivity("relaxation", data, "t", ["y"], "decada", {"duracion_s": 1.0}, F["results"], None)
     assert S["modelos"]["FractionalMaxwellGel"]["consistente"] is False
+
+
+def _maxwell_csv(sep=",", dec="."):
+    t = np.arange(0, 50.01, 0.5)
+    g = 1000 * np.exp(-t / 10)
+    f = lambda v: repr(float(v)).replace(".", dec)
+    return ("t [s]" + sep + "G [Pa]\n" + "\n".join(f(a) + sep + f(b) for a, b in zip(t, g))).encode()
+
+
+def _fit_maxwell(raw, trim):
+    r = client.post("/api/fit", files={"file": ("m.csv", raw, "text/csv")},
+                    data={"test": "relaxation", "x_col": "t [s]", "y_col": "G [Pa]", "models": json.dumps(["Maxwell"]),
+                          "trim": trim, "sensitivity": "0"})
+    assert r.status_code == 200, r.text
+    return r.json()["results"][0]["params"]
+
+
+def test_recorte_no_desplaza_el_tiempo_sin_rampa():
+    # G(t) = 1000 exp(-t/10) desde t = 0: el pico es el primer punto, no hay carga que cortar
+    for trim in ("0", "1"):
+        p = _fit_maxwell(_maxwell_csv(), trim)
+        assert p["G_s"] == pytest.approx(1000, rel=1e-3)
+        assert p["eta_s"] / p["G_s"] == pytest.approx(10, rel=1e-3)
+
+
+def test_coma_decimal_con_punto_y_coma():
+    a = _fit_maxwell(_maxwell_csv(";", ","), "0")
+    b = _fit_maxwell(_maxwell_csv(), "0")
+    assert a == pytest.approx(b, rel=1e-6)
+    pv = client.post("/api/preview", files={"file": ("m.csv", _maxwell_csv(";", ","), "text/csv")}).json()
+    assert pv["head"][1][0] == pytest.approx(0.5)

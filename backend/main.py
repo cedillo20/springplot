@@ -33,6 +33,18 @@ def _norm(s):
 
 
 # Lectura de archivos
+COMMA_NUM = re.compile(r"[+-]?(\d+,\d*|,\d+)([eE][+-]?\d+)?")
+
+
+def _comma_decimal(df: pd.DataFrame) -> pd.DataFrame:
+    """Coma decimal (p. ej. «1000,5» en un CSV separado por «;») a número."""
+    def conv(v):
+        if isinstance(v, str) and COMMA_NUM.fullmatch(v.strip()):
+            return float(v.strip().replace(",", "."))
+        return v
+    return df.apply(lambda c: c.map(conv).astype(object) if not pd.api.types.is_numeric_dtype(c) else c)
+
+
 def read_raw(upload: UploadFile, raw: bytes, sheet: str = ""):
     """Lee el archivo sin encabezado. Devuelve (tabla, hojas, hoja usada)."""
     if len(raw) > MAX_BYTES:
@@ -48,7 +60,7 @@ def read_raw(upload: UploadFile, raw: bytes, sheet: str = ""):
             df = pd.read_csv(io.BytesIO(raw), sep=None, engine="python", header=None)
         except UnicodeDecodeError:
             df = pd.read_csv(io.BytesIO(raw), sep=None, engine="python", header=None, encoding="latin-1")
-        return df, ["datos"], "datos"
+        return _comma_decimal(df), ["datos"], "datos"
     except HTTPException:
         raise
     except Exception:
@@ -450,9 +462,11 @@ def fit(file: UploadFile = File(...), test: str = Form(...), x_col: str = Form(.
         raise HTTPException(400, "Alguna columna elegida no existe en el archivo.")
     data = data[(data > 0).all(axis=1)].sort_values(x_col)  # solo valores positivos
     if not tb["fime"] and test == "relaxation" and trim == "1" and len(data):
-        data = data.iloc[int(np.argmax(data[y_col].to_numpy())):].copy()  # desde el pico de esfuerzo
-        data[x_col] = data[x_col] - data[x_col].iloc[0]
-        data = data[data[x_col] > 0]
+        ip = int(np.argmax(data[y_col].to_numpy()))
+        if ip > 0:  # hay carga antes del pico: se corta y el tiempo cuenta desde el pico
+            data = data.iloc[ip:].copy()
+            data[x_col] = data[x_col] - data[x_col].iloc[0]
+            data = data[data[x_col] > 0]
     if len(data) < 5:
         raise HTTPException(400, "Quedaron menos de 5 puntos válidos (positivos y numéricos).")
     F = _bin_and_fit(test, data, x_col, cols[1:], weighting, json.loads(models))

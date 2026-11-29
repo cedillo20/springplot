@@ -421,7 +421,13 @@ async function load(f, sheet, sample, force = false) {
     $("gohere").onclick = () => load(f, sheet, sample, true);
     return;
   }
-  prevData = d; renderPreview(d);
+  clearResult(); prevData = d; renderPreview(d);
+}
+
+// otro archivo o ajuste fallido: se quita el resultado anterior (también de Predicción)
+function clearResult() {
+  last = null; predFor = null;
+  $("res").hidden = true; $("alw").hidden = true; $("predsec").hidden = true; $("pmsg").innerHTML = "";
 }
 
 function renderPreview(d) {
@@ -463,7 +469,7 @@ async function runTensile() {
     const xlab = nominal ? "Deformación nominal [%]" : "Deformación [%]";
     last = {test:"tension", tensile:d.results, d638:d, xlabel:xlab, meta:{archivo:file.name, hoja:$("sheet").value, formato:d.format || "", secante_designada:sec, hiperelastico_hasta_pct:hm ? parseFloat(hm) : null}};
     renderTension(last);
-  } catch (e) { note(e.message, "err"); }
+  } catch (e) { clearResult(); note(e.message, "err"); }
   $("run").disabled = false; $("run").textContent = "Analizar";
 }
 
@@ -579,7 +585,7 @@ $("run").onclick = async () => {
     last = {...d, test:t, meta:{archivo:file.name, hoja:fd.get("sheet"), muestra:fd.get("sample"), n_muestras:$("sample").options.length, columna_x:fd.get("x_col"), columna_y:fd.get("y_col"),
       columna_y2:fd.get("y2_col"), quitar_rampa:fd.get("trim") === "1", modelos_solicitados:models}}; show(last);
     if (d.note) note(d.note);
-  } catch (e) { note(e.message, "err"); }
+  } catch (e) { clearResult(); note(e.message, "err"); }
   $("run").disabled = false; $("run").textContent = "Ajustar";
 };
 
@@ -1173,7 +1179,7 @@ $("pred").onclick = async () => {
   const fit = predFits()[+$("pmodel").value], t = $("ptarget").value, x0 = parseFloat($("pX0").value), x1 = parseFloat($("pX1").value);
   const perr = m => $("pmsg").innerHTML = m ? `<div class="msg err">${esc(m)}</div>` : "";
   if (!fit) return;
-  if (!isFinite(x0) || !isFinite(x1) || x0 >= x1) { perr("Revisa el rango: el mínimo debe ser menor que el máximo."); return; }
+  if (!isFinite(x0) || !isFinite(x1) || x0 >= x1) { $("predsec").hidden = true; perr("Revisa el rango: el mínimo debe ser menor que el máximo."); return; }
   perr(""); $("pred").disabled = true;
   try {
     const r = await fetch("/api/predict", {method:"POST", headers:{"Content-Type":"application/json"},
@@ -1232,7 +1238,8 @@ function draw3d() {
   const E = g("gE"), tau = g("gT"), a0 = g("gA0"), a1 = g("gA1"), da = g("gDA"), w0 = g("gW0"), w1 = g("gW1"), nw = Math.round(g("gN"));
   const bad = [E, tau, a0, a1, da, w0, w1, nw].some(v => !isFinite(v));
   if (bad || E <= 0 || tau <= 0 || a0 < 0 || a1 > 1 || a0 >= a1 || da <= 0 || w0 >= w1 || nw < 20) {
-    $("gmsg").innerHTML = `<div class="msg err">Revisa los valores: E y τ positivos, 0 ≤ α mín &lt; α máx ≤ 1, y ω mín &lt; ω máx.</div>`; return;
+    $("gmsg").innerHTML = `<div class="msg err">Revisa los valores: E y τ positivos, 0 ≤ α mín &lt; α máx ≤ 1, y ω mín &lt; ω máx.</div>`;
+    $("g3plots").innerHTML = ""; return;
   }
   $("gmsg").innerHTML = "";
   const S = surfaces(E, tau, a0, a1, da, w0, w1, nw), logz = $("gLog").checked;

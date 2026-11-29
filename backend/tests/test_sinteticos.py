@@ -297,3 +297,13 @@ def test_tension_con_ruptura():
     assert x["ruptura"]["detectada"] is True
     assert x["ruptura"]["deformacion"] == pytest.approx(40.0, abs=0.2)
     assert x["tenacidad_MJ_m3"] == pytest.approx(0.5 * 0.8 * 0.40, rel=1e-2)  # área del triángulo: 1/2 σ ε
+
+
+def test_tension_recta_corta_tiene_porcion_lineal():
+    # recta hasta 1 %: la porción lineal pasa del 25 % del máximo
+    e = np.linspace(0.01, 1, 100)
+    r = _tensile(e, e / 100 * 1.0)
+    assert r.status_code == 200, r.text
+    m = r.json()["results"][0]["modulo"]
+    assert m["tipo"] == "elasticidad"
+    assert m["valor"] == pytest.approx(1.0, rel=1e-6)

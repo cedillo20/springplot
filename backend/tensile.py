@@ -12,8 +12,8 @@ NORMA = "ASTM D638-14"
 IMPLEMENTACION = {
     "region_inicial": "puntos con esfuerzo <= 25 % del esfuerzo máximo",
     "ventana_tangente": "regresión lineal sobre 0.25 % de deformación (mínimo 5 puntos)",
-    "porcion_lineal": "tramo contiguo alrededor de la tangente donde la pendiente local se mantiene >= 95 % de E; "
-                      "se considera porción lineal si abarca al menos 0.25 % de deformación",
+    "porcion_lineal": "tramo contiguo alrededor de la tangente donde la pendiente local se mantiene >= 95 % de E "
+                      "(y <= 105 % de E por encima del 25 % del esfuerzo máximo); se considera porción lineal si abarca al menos 0.25 % de deformación",
     "cedencia": "primer punto donde el esfuerzo (promedio móvil de 9 puntos) deja de aumentar y no se supera "
                 "en el siguiente 1 % de deformación",
     "ruptura": "último punto antes de la mayor caída de esfuerzo después del máximo; si ninguna caída entre puntos "
@@ -98,6 +98,10 @@ def analyze(strain_pct, stress, secant_pct=1.0, time=None, force=None, disp=None
         a -= 1
     while z < n_ini - 1 and local[z + 1] >= 0.95 * E_t:
         z += 1
+    # si llega al 25 % del máximo, sigue mientras la pendiente esté entre 95 y 105 % de E
+    if z == n_ini - 1:
+        while z < imax and 0.95 * E_t <= local[z + 1] <= 1.05 * E_t:
+            z += 1
     span = float(e[z] - e[a])
     lineal = span >= 0.25
 
