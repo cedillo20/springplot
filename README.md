@@ -9,6 +9,7 @@ En línea: https://springplot.up.railway.app
 - **Ajuste de datos**: ajusta modelos de pyRheo a creep, relajación, SAOS o flujo estacionario. Muestra parámetros, intervalos de confianza, R², residuos y el modelo recomendado. Los parámetros se dan también en notación E, τ, α (springpot, FMM, KVF, ZFM).
 - **Tensión**: análisis ASTM D638-14 (módulo, cero corregido, resistencia, cedencia y ruptura) y ajuste Neo-Hookeano y Mooney-Rivlin. El ajuste hiperelástico no está normado por ASTM.
 - **Predicción**: evalúa un modelo ajustado en otra respuesta (creep, relajación o SAOS).
+- **Orden fraccionario**: curva de springpot, FMM, KVF o ZFM (relajación, creep u oscilación) con E y τ fijos y α en un deslizador. Se pueden fijar curvas para compararlas y cargar los parámetros del último ajuste.
 - **Gráficas 3D**: superficies de E′, E″ y tan δ del Maxwell fraccionario (FMM) en función de ω y de α.
 
 ## Archivos de entrada
@@ -59,6 +60,8 @@ Si pyRheo no se puede importar, la página usa un respaldo con SciPy (Maxwell y 
 | POST | `/api/fit` | Ajuste de creep, relajación, SAOS o flujo |
 | POST | `/api/tensile` | Análisis de tensión D638 y ajuste hiperelástico |
 | POST | `/api/predict` | Evaluación de un modelo ajustado en otra respuesta |
+| POST | `/api/alpha` | Curva de un modelo ajustado con otro α |
+| POST | `/api/fraccionario` | Curva de springpot, FMM, KVF o ZFM con E, τ y α dados |
 
 ## Despliegue
 

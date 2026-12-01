@@ -637,6 +637,51 @@ def alpha_curve(q: AlphaIn):
             "fijos": {k: v for k, v in prim.items() if k != "alpha"}}
 
 
+# Pestaña «Orden fraccionario»: parámetros que da el usuario (sin alpha)
+FRAC_KEYS = {"SpringPot": ("V",), "FractionalMaxwellGel": ("E", "tau"), "FractionalKelvinVoigtS": ("E", "tau"),
+             "FractionalZenerSolidS": ("E_r", "E_u", "tau_sigma")}
+
+
+class FracIn(BaseModel):
+    response: str  # "relaxation", "creep" o "saos"
+    model: str
+    params: Dict[str, float]
+    alpha: float
+    x_min: float  # log10
+    x_max: float
+    n: int = 200
+
+
+@app.post("/api/fraccionario")
+def frac_curve(q: FracIn):
+    """Curva del modelo con E, tau y alpha dados."""
+    if not PYRHEO:
+        raise HTTPException(400, "Necesita pyRheo instalado en el servidor.")
+    if q.response not in ("creep", "relaxation", "saos") or q.model not in FRAC_KEYS:
+        raise HTTPException(400, "Modelo o respuesta no válidos.")
+    if not (0.01 <= q.alpha <= 0.99):
+        raise HTTPException(400, "α debe estar entre 0.01 y 0.99.")
+    p = {k: float(q.params.get(k, float("nan"))) for k in FRAC_KEYS[q.model]}
+    if not all(np.isfinite(v) and v > 0 for v in p.values()):
+        raise HTTPException(400, "Los parámetros deben ser números positivos.")
+    if q.model == "FractionalZenerSolidS" and not p["E_u"] > p["E_r"]:
+        raise HTTPException(400, "Eu debe ser mayor que Er.")
+    if not (-8 <= q.x_min < q.x_max <= 8 and q.x_max - q.x_min <= 12):
+        raise HTTPException(400, "Revisa el rango: el mínimo debe ser menor que el máximo (entre 10^-8 y 10^8, hasta 12 décadas).")
+    if not (20 <= q.n <= 400):
+        raise HTTPException(400, "Usa de 20 a 400 puntos.")
+    x = np.logspace(q.x_min, q.x_max, q.n)
+    d = {**p, "alpha": q.alpha}
+    try:
+        y = model_eval(q.response, q.model, modelos_doctor.to_native(q.response, q.model, d), x)
+    except Exception as e:
+        raise HTTPException(400, str(e))
+    ys = [y[:q.n], y[q.n:]] if q.response == "saos" else [y]
+    der = (modelos_doctor.derived("relaxation", q.model, d) if q.model == "FractionalZenerSolidS"
+           else {"V": p["E"] * p["tau"] ** q.alpha} if "E" in p else {})
+    return {"x": x.tolist(), "ys": [[float(v) if np.isfinite(v) and v > 0 else None for v in c] for c in ys], "derivados": der}
+
+
 @app.get("/")
 def index():
     return FileResponse(FRONT / "index.html")

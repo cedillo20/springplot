@@ -229,3 +229,29 @@ def test_api_alpha_rechaza_entradas_invalidas():
     base = {"test": "creep", "model": "FractionalMaxwellGel", "params": p, "alpha": 0.5, "x": [1.0, 10.0]}
     for cambio in ({"alpha": 1.0}, {"model": "Maxwell"}, {"test": "saos"}, {"x": [0.0, 1.0]}):
         assert client.post("/api/alpha", json={**base, **cambio}).status_code == 400
+
+
+@pytest.mark.parametrize("model,p", [("SpringPot", {"V": 30.0}), ("FractionalMaxwellGel", {"E": 100.0, "tau": 10.0}),
+                                     ("FractionalKelvinVoigtS", {"E": 100.0, "tau": 10.0}),
+                                     ("FractionalZenerSolidS", {"E_r": 20.0, "E_u": 100.0, "tau_sigma": 10.0})])
+@pytest.mark.parametrize("resp", ["relaxation", "creep", "saos"])
+def test_api_fraccionario_coincide_con_model_eval(model, p, resp):
+    a = 0.4
+    r = client.post("/api/fraccionario", json={"response": resp, "model": model, "params": p, "alpha": a, "x_min": -2, "x_max": 3, "n": 50})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    x = np.logspace(-2, 3, 50)
+    y = engine.model_eval(resp, model, md.to_native(resp, model, {**p, "alpha": a}), x)
+    got = np.concatenate([np.array(c, float) for c in j["ys"]])
+    assert np.allclose(got, y, rtol=1e-12)
+    if model == "FractionalZenerSolidS":
+        assert j["derivados"]["tau_epsilon"] == pytest.approx(10.0 * 5 ** (1 / a))
+
+
+def test_api_fraccionario_rechaza_entradas_invalidas():
+    ok = {"response": "relaxation", "model": "FractionalMaxwellGel", "params": {"E": 1.0, "tau": 1.0}, "alpha": 0.5, "x_min": -2, "x_max": 2}
+    assert client.post("/api/fraccionario", json=ok).status_code == 200
+    for bad in ({"alpha": 1.0}, {"params": {"E": -1.0, "tau": 1.0}}, {"params": {"E": 1.0}}, {"x_min": 2, "x_max": 1},
+                {"model": "Maxwell"}, {"response": "steady"},
+                {"model": "FractionalZenerSolidS", "params": {"E_r": 5.0, "E_u": 2.0, "tau_sigma": 1.0}}):
+        assert client.post("/api/fraccionario", json={**ok, **bad}).status_code == 400

@@ -124,7 +124,7 @@ small{color:var(--mute)}
         <a class="chip" href="https://github.com/mirandi1/pyRheo" target="_blank" rel="noopener">Basado en pyRheo ↗</a>
       </div>
     </div>
-    <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabpred">Predicción</button><button id="tab3d">Gráficas 3D</button></div>
+    <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabpred">Predicción</button><button id="tabfrac">Orden fraccionario</button><button id="tab3d">Gráficas 3D</button></div>
   </div>
 </header>
 <main id="vfit">
@@ -231,6 +231,44 @@ small{color:var(--mute)}
       <h2 id="predh">Predicción</h2>
       <div id="predplot" style="height:430px"></div>
       <small id="prednote"></small>
+    </section>
+  </div>
+</main>
+
+<main id="vfrac" hidden>
+  <section>
+    <h2>Orden fraccionario</h2>
+    <small>Mueve α y deja fijos los demás parámetros para ver cómo cambia la respuesta del modelo. α = 0 es un resorte y α = 1 un amortiguador.</small>
+    <label for="fmodel">Modelo</label>
+    <select id="fmodel">
+      <option value="FractionalMaxwellGel">FMM · Maxwell fraccionario</option>
+      <option value="FractionalKelvinVoigtS">KVF · Kelvin-Voigt fraccionario</option>
+      <option value="FractionalZenerSolidS">ZFM · Zener fraccionario</option>
+      <option value="SpringPot">Springpot (Scott Blair)</option>
+    </select>
+    <label for="fresp">Respuesta</label>
+    <select id="fresp">
+      <option value="relaxation">E(t) · relajación</option>
+      <option value="creep">D(t) · creep</option>
+      <option value="saos">E′(ω) y E″(ω) · oscilación</option>
+    </select>
+    <div class="g2" id="fpars"></div>
+    <label for="falpha">α = <span id="faval"></span></label>
+    <input type="range" id="falpha" min="0.01" max="0.99" step="0.001" value="0.5">
+    <small style="display:flex;justify-content:space-between"><span>0.01 · resorte</span><span>amortiguador · 0.99</span></small>
+    <div class="g2">
+      <div><label for="fX0" id="fX0l">t mín (10^x)</label><input type="number" id="fX0" value="-2" step="1"></div>
+      <div><label for="fX1" id="fX1l">t máx (10^x)</label><input type="number" id="fX1" value="4" step="1"></div>
+    </div>
+    <div class="row"><button class="ghost sm" id="ffix">Fijar curva</button><button class="ghost sm" id="fclear" disabled>Borrar fijadas</button><button class="ghost sm" id="ffit" hidden>Usar mi último ajuste</button></div>
+    <div id="fmsg"></div>
+  </section>
+  <div class="stack">
+    <section>
+      <h2 id="fh">Respuesta del modelo</h2>
+      <div id="feq"></div>
+      <div id="fplot" style="height:430px"></div>
+      <small id="finfo"></small>
     </section>
   </div>
 </main>
@@ -1109,10 +1147,11 @@ $("pyc").onclick = () => {
 // Pestañas
 function tab(which) {
   const data = which === "fit" || which === "ten";
-  $("vfit").hidden = !data; $("vpred").hidden = which !== "pred"; $("v3d").hidden = which !== "3d";
-  ["fit", "ten", "pred", "3d"].forEach(k => $("tab" + k).classList.toggle("on", k === which));
+  $("vfit").hidden = !data; $("vpred").hidden = which !== "pred"; $("vfrac").hidden = which !== "frac"; $("v3d").hidden = which !== "3d";
+  ["fit", "ten", "pred", "frac", "3d"].forEach(k => $("tab" + k).classList.toggle("on", k === which));
   if (data && which !== mode) { saveMode(); mode = which; applyModeUI(); restoreMode(); }
   if (which === "pred") predSetup();
+  if (which === "frac") fracSetup();
   // las superficies 3D se calculan al pulsar «Graficar»
 }
 
@@ -1213,8 +1252,117 @@ $("pred").onclick = async () => {
   } catch (e) { perr(e.message); }
   $("pred").disabled = false;
 };
-["fit", "ten", "pred", "3d"].forEach(k => $("tab" + k).onclick = () => tab(k));
+["fit", "ten", "pred", "frac", "3d"].forEach(k => $("tab" + k).onclick = () => tab(k));
 applyModeUI();
+
+// Pestaña «Orden fraccionario»: curva del modelo con E, τ y α dados
+const FPAR = {
+  SpringPot:[["V", "V [MPa·s<sup>α</sup>]", 30]],
+  FractionalMaxwellGel:[["E", "E [MPa]", 100], ["tau", "τ [s]", 10]],
+  FractionalKelvinVoigtS:[["E", "E [MPa]", 100], ["tau", "τ [s]", 10]],
+  FractionalZenerSolidS:[["E_r", "E<sub>r</sub> [MPa]", 20], ["E_u", "E<sub>u</sub> [MPa]", 100], ["tau_sigma", "τ<sub>σ</sub> [s]", 10]]};
+const SAOS_EQ = {
+  SpringPot: String.raw`«V»\,(i\omega)^{«alpha»}`,
+  FractionalMaxwellGel: String.raw`«E»\,\frac{(i\omega\,«tau»)^{«alpha»}}{1+(i\omega\,«tau»)^{«alpha»}}`,
+  FractionalKelvinVoigtS: String.raw`«E»\left[1+(i\omega\,«tau»)^{«alpha»}\right]`,
+  FractionalZenerSolidS: String.raw`«E_r»+\left(«E_u»-«E_r»\right)\frac{(i\omega\,«tau_sigma»)^{«alpha»}}{1+(i\omega\,«tau_sigma»)^{«alpha»}}`};
+const FLHS = {relaxation:"E(t)", creep:"D(t)", saos:String.raw`E^{*}(\omega)`};
+const FAX = {relaxation:["t [s]", "E(t) [MPa]"], creep:["t [s]", "D(t) [1/MPa]"], saos:["ω [rad/s]", "E′, E″ [MPa]"]};
+const FR = {vals:{}, fixed:[], cur:null, busy:false, again:false, ready:false, resp:"relaxation"};
+function fracPars() {
+  const P = FPAR[$("fmodel").value];
+  $("fpars").innerHTML = P.map(([k, lab, v]) =>
+    `<div><label for="fp_${k}">${lab}</label><input type="number" id="fp_${k}" value="${esc(FR.vals[k] ?? v)}" min="0" step="any"></div>`).join("");
+  P.forEach(([k]) => $("fp_" + k).oninput = () => { FR.vals[k] = $("fp_" + k).value; $("fmsg").innerHTML = ""; fracRun(); });
+}
+function fracAxis() {
+  const s = $("fresp").value === "saos" ? "ω" : "t";
+  $("fX0l").textContent = `${s} mín (10^x)`; $("fX1l").textContent = `${s} máx (10^x)`;
+}
+// las curvas fijadas se borran al cambiar de modelo o de respuesta
+function fracUnfix() { FR.fixed = []; $("fclear").disabled = true; }
+// modelo del último ajuste: el recomendado o el de menor BIC
+function fracFit() {
+  const L = fitLast();
+  if (!L || !L.results || !FAX[L.test]) return null;
+  const ok = L.results.filter(r => !r.error && r.doctor && FPAR[r.model] && r.params.alpha != null)
+    .sort((a, b) => (b.recomendado ? 1 : 0) - (a.recomendado ? 1 : 0) || (a.bic ?? Infinity) - (b.bic ?? Infinity));
+  return ok[0] || null;
+}
+function fracSetup() {
+  if (!FR.ready) { FR.ready = true; fracPars(); fracAxis(); }
+  $("ffit").hidden = !fracFit();
+  fracRun();
+}
+function fracErr(s) {
+  FR.cur = null; Plotly.purge("fplot"); $("feq").innerHTML = "";
+  $("finfo").innerHTML = `<span style="color:var(--acc2)">${esc(s)}</span>`;
+}
+async function fracRun() {
+  if (FR.busy) { FR.again = true; return; }
+  const m = $("fmodel").value, resp = $("fresp").value, a = +$("falpha").value, x0 = parseFloat($("fX0").value), x1 = parseFloat($("fX1").value);
+  $("faval").textContent = a.toFixed(3);
+  const params = {}; FPAR[m].forEach(([k]) => params[k] = parseFloat($("fp_" + k).value));
+  if (Object.values(params).some(v => !(v > 0))) return fracErr("Los parámetros deben ser números positivos.");
+  if (m === "FractionalZenerSolidS" && !(params.E_u > params.E_r)) return fracErr("Eu debe ser mayor que Er.");
+  if (!isFinite(x0) || !isFinite(x1) || x0 >= x1) return fracErr("Revisa el rango: el mínimo debe ser menor que el máximo.");
+  FR.busy = true;
+  try {
+    const r = await fetch("/api/fraccionario", {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({response:resp, model:m, params, alpha:a, x_min:x0, x_max:x1, n:200})}), j = await r.json();
+    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "No se pudo calcular la curva.");
+    FR.cur = {a, x:j.x, ys:j.ys, model:m, resp, params, der:j.derivados};
+    fracPlot();
+  } catch (e) { fracErr(e.message); }
+  FR.busy = false;
+  if (FR.again) { FR.again = false; fracRun(); }
+}
+function fracPlot() {
+  const C = FR.cur; if (!C) return;
+  const fg = "#17222d", grid = "#d9e1e7", saos = C.resp === "saos", tr = [];
+  const add = (c, color, name, width) => {
+    if (!saos) { tr.push({x:c.x, y:c.ys[0], mode:"lines", name, line:{color, width}}); return; }
+    tr.push({x:c.x, y:c.ys[0], mode:"lines", name:`${name} · E′`, line:{color, width}});
+    tr.push({x:c.x, y:c.ys[1], mode:"lines", name:`${name} · E″`, line:{color, width, dash:"dash"}});
+  };
+  FR.fixed.forEach((c, i) => add(c, COLORS[1 + i % (COLORS.length - 1)], `α = ${c.a.toFixed(3)} (fijada)`, 1.8));
+  add(C, COLORS[0], `α = ${C.a.toFixed(3)}`, 3);
+  Plotly.react("fplot", tr, withLegend("fplot", tr, {xaxis:{type:"log", title:FAX[C.resp][0], color:fg, gridcolor:grid},
+    yaxis:{type:"log", title:FAX[C.resp][1], color:fg, gridcolor:grid},
+    paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:10, r:10}}, 400), {responsive:true}).then(() => fitLegend("fplot"));
+  const tpl = saos ? SAOS_EQ[C.model] : DOC_EQ[`${C.resp}:${C.model}`], vals = {...C.params, ...C.der, alpha:C.a}, lhs = FLHS[C.resp];
+  $("feq").innerHTML = tpl ? `<div class="eq">${tex(`${lhs}=${fillEq(tpl, vals, false)}`)}</div>` +
+    `<div class="eq"><span class="lbl">Con estos valores</span>${tex(`${lhs}=${fillEq(tpl, vals, true)}`)}</div>` : "";
+  $("fh").textContent = `${{relaxation:"Relajación", creep:"Creep", saos:"Oscilación"}[C.resp]} · ${pretty(C.model)}`;
+  const der = Object.entries(C.der).map(([k, v]) => `${PSYM[k][0]} = ${fmt(v)} ${docUnit(k)}`).join(", ");
+  $("finfo").innerHTML = (der ? `Derivado: ${der}. ` : "") +
+    (C.model === "SpringPot" ? `Con V fijo, las curvas de distinto α se cruzan en ${saos ? "ω = 1 rad/s" : "t = 1 s"}. ` : "") +
+    (FR.fixed.length ? "Cada curva fijada conserva los parámetros con los que se calculó." : "«Fijar curva» deja la curva actual para compararla con otros valores de α.");
+}
+$("falpha").oninput = fracRun;
+$("fmodel").onchange = () => { fracUnfix(); $("fmsg").innerHTML = ""; fracPars(); fracRun(); };
+$("fresp").onchange = () => {
+  // de t a ω (o al revés) el rango se invierte: ω ≈ 1/t
+  const resp = $("fresp").value;
+  if ((resp === "saos") !== (FR.resp === "saos")) { const a = +$("fX0").value, b = +$("fX1").value; $("fX0").value = -b; $("fX1").value = -a; }
+  FR.resp = resp; fracUnfix(); fracAxis(); fracRun();
+};
+$("fX0").oninput = $("fX1").oninput = fracRun;
+$("ffix").onclick = () => { if (!FR.cur) return; if (FR.fixed.length >= 6) FR.fixed.shift(); FR.fixed.push(FR.cur); $("fclear").disabled = false; fracPlot(); };
+$("fclear").onclick = () => { fracUnfix(); fracPlot(); };
+$("ffit").onclick = () => {
+  const r = fracFit(), L = fitLast(); if (!r) return;
+  const v = {};
+  [r.doctor.parametros, r.doctor.derivados || {}].forEach(o => Object.entries(o).forEach(([k, u]) => v[k] = u.valor));
+  $("fmodel").value = r.model; $("fresp").value = FR.resp = L.test;
+  FPAR[r.model].forEach(([k]) => FR.vals[k] = String(Number(v[k].toPrecision(4))));
+  $("falpha").value = v.alpha;
+  $("fX0").value = Math.floor(Math.log10(Math.min(...L.x))); $("fX1").value = Math.ceil(Math.log10(Math.max(...L.x)));
+  fracUnfix(); fracPars(); fracAxis();
+  $("fmsg").innerHTML = `<div class="msg info">Parámetros de ${esc(pretty(r.model))} ajustados a tu ensayo de ${esc(TESTNAME[L.test])}` +
+    `${L.modo === "tension" ? "" : ", en las unidades de tu archivo"}.</div>`;
+  fracRun();
+};
 
 // Gráficas 3D: FMM en frecuencia
 // x = (ωτ)^α ; c = cos(πα/2) ; s = sen(πα/2)
