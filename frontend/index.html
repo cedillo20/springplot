@@ -260,7 +260,7 @@ small{color:var(--mute)}
       <div><label for="fX0" id="fX0l">t mín (10^x)</label><input type="number" id="fX0" value="-2" step="1"></div>
       <div><label for="fX1" id="fX1l">t máx (10^x)</label><input type="number" id="fX1" value="4" step="1"></div>
     </div>
-    <div class="row"><button class="ghost sm" id="ffix">Fijar curva</button><button class="ghost sm" id="fclear" disabled>Borrar fijadas</button><button class="ghost sm" id="ffit" hidden>Usar mi último ajuste</button></div>
+    <div class="row"><button class="ghost sm" id="ffix">Fijar curva</button><button class="ghost sm" id="fclear" disabled>Borrar fijadas</button><button class="ghost sm" id="ffit" hidden>Usar mi último ajuste</button><button class="ghost sm" id="fcsv" disabled>Descargar CSV</button></div>
     <div id="fmsg"></div>
   </section>
   <div class="stack">
@@ -752,7 +752,7 @@ async function alRun() {
     const tens = d.modo === "tension", U = k => !tens ? "" : k === "V" ? " MPa·s<sup>α</sup>" : k.startsWith("tau") ? " s" : " MPa";
     $("alinfo").innerHTML = `RMS contra tus datos: <b>${fmt(rms)} %</b>` + (AL.fitRms != null ? ` (con α ajustado = ${(+r.params.alpha).toFixed(3)}: ${fmt(AL.fitRms)} %)` : "") +
       `<br>Fijos: ${Object.entries(j.fijos).map(([k, v]) => `${ALNAME[k] || esc(k)} = ${fmt(v)}${U(k)}`).join(", ")}` +
-      (r.model === "SpringPot" ? `. El Springpot solo tiene V y α: con V fijo, las curvas se cruzan cerca de t = 1${tens ? " s" : ""}.` : "");
+      (r.model === "SpringPot" ? `. El Springpot solo tiene V y α; en escala log-log su pendiente es ${d.test === "creep" ? "α" : "−α"}.` : "");
     // eje vertical: datos y curva, hasta 2 décadas fuera de los datos
     const fg = "#17222d", grid = "#d9e1e7", L = v => v.filter(y => y > 0).map(Math.log10);
     const ld = L(d.ys[0]), lc = L(yc), dlo = Math.min(...ld), dhi = Math.max(...ld);
@@ -1295,7 +1295,7 @@ function fracSetup() {
   fracRun();
 }
 function fracErr(s) {
-  FR.cur = null; Plotly.purge("fplot"); $("feq").innerHTML = "";
+  FR.cur = null; $("fcsv").disabled = true; Plotly.purge("fplot"); $("feq").innerHTML = "";
   $("finfo").innerHTML = `<span style="color:var(--acc2)">${esc(s)}</span>`;
 }
 async function fracRun() {
@@ -1311,7 +1311,7 @@ async function fracRun() {
     const r = await fetch("/api/fraccionario", {method:"POST", headers:{"Content-Type":"application/json"},
       body:JSON.stringify({response:resp, model:m, params, alpha:a, x_min:x0, x_max:x1, n:200})}), j = await r.json();
     if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : "No se pudo calcular la curva.");
-    FR.cur = {a, x:j.x, ys:j.ys, model:m, resp, params, der:j.derivados};
+    FR.cur = {a, x:j.x, ys:j.ys, model:m, resp, params, der:j.derivados}; $("fcsv").disabled = false;
     fracPlot();
   } catch (e) { fracErr(e.message); }
   FR.busy = false;
@@ -1336,7 +1336,8 @@ function fracPlot() {
   $("fh").textContent = `${{relaxation:"Relajación", creep:"Creep", saos:"Oscilación"}[C.resp]} · ${pretty(C.model)}`;
   const der = Object.entries(C.der).map(([k, v]) => `${PSYM[k][0]} = ${fmt(v)} ${docUnit(k)}`).join(", ");
   $("finfo").innerHTML = (der ? `Derivado: ${der}. ` : "") +
-    (C.model === "SpringPot" ? `Con V fijo, las curvas de distinto α se cruzan en ${saos ? "ω = 1 rad/s" : "t = 1 s"}. ` : "") +
+    (C.model === "SpringPot" ? (saos ? "En oscilación, tan δ = tan(πα/2) en todas las frecuencias y |E*| = V en ω = 1 rad/s. "
+      : `En escala log-log la pendiente es ${C.resp === "creep" ? "α" : "−α"}. `) : "") +
     (FR.fixed.length ? "Cada curva fijada conserva los parámetros con los que se calculó." : "«Fijar curva» deja la curva actual para compararla con otros valores de α.");
 }
 $("falpha").oninput = fracRun;
@@ -1350,6 +1351,27 @@ $("fresp").onchange = () => {
 $("fX0").oninput = $("fX1").oninput = fracRun;
 $("ffix").onclick = () => { if (!FR.cur) return; if (FR.fixed.length >= 6) FR.fixed.shift(); FR.fixed.push(FR.cur); $("fclear").disabled = false; fracPlot(); };
 $("fclear").onclick = () => { fracUnfix(); fracPlot(); };
+// CSV: curvas fijadas y la actual; una columna de x si todas comparten la malla
+$("fcsv").onclick = () => {
+  if (!FR.cur) return;
+  const cs = [...FR.fixed, FR.cur], C = FR.cur, saos = C.resp === "saos";
+  const xn = saos ? "w_rad_s" : "t_s", yn = {relaxation:["E_MPa"], creep:["D_1_MPa"], saos:["Ep_MPa", "Epp_MPa"]}[C.resp];
+  const same = cs.every(c => c.x.length === C.x.length && c.x.every((v, i) => v === C.x[i]));
+  const unit = k => ({E:"MPa", E_r:"MPa", E_u:"MPa", tau:"s", tau_sigma:"s", tau_epsilon:"s", V:"MPa*s^alfa"}[k] || "");
+  const rn = {relaxation:"relajacion", creep:"creep", saos:"oscilacion"}[C.resp];
+  const head = [`# SpringPlot - Orden fraccionario`, `# modelo: ${pretty(C.model)}; respuesta: ${rn}`];
+  const cols = [], data = [];
+  cs.forEach((c, k) => {
+    const tag = `c${k + 1}`;
+    head.push(`# ${tag}${c === C ? " (actual)" : " (fijada)"}: alfa = ${c.a}; ` +
+      Object.entries({...c.params, ...c.der}).map(([n, v]) => `${n} = ${v} ${unit(n)}${n in c.der ? " (derivado)" : ""}`).join("; "));
+    if (!same || k === 0) { cols.push(same ? xn : `${xn}_${tag}`); data.push(c.x); }
+    yn.forEach((n, i) => { cols.push(`${n}_${tag}`); data.push(c.ys[i]); });
+  });
+  const nr = Math.max(...data.map(v => v.length)), rows = [...head, cols.join(",")];
+  for (let i = 0; i < nr; i++) rows.push(data.map(v => v[i] == null ? "" : v[i]).join(","));
+  save(rows.join("\n") + "\n", `springplot_orden_fraccionario_${rn}.csv`, "text/csv");
+};
 $("ffit").onclick = () => {
   const r = fracFit(), L = fitLast(); if (!r) return;
   const v = {};
