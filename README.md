@@ -10,7 +10,7 @@ En línea: https://springplot.up.railway.app
 - **Tensión**: análisis ASTM D638-14 (módulo, cero corregido, resistencia, cedencia y ruptura) y ajuste Neo-Hookeano y Mooney-Rivlin. El ajuste hiperelástico no está normado por ASTM.
 - **Predicción**: evalúa un modelo ajustado en otra respuesta (creep, relajación o SAOS).
 - **Orden fraccionario**: curva de springpot, FMM, KVF o ZFM (relajación, creep u oscilación) con E y τ fijos y α de 0 a 1 en un deslizador o escrito (lo que quede fuera se ajusta a 0 o a 1). Se pueden fijar curvas para compararlas y cargar los parámetros del último ajuste.
-- **Gráficas 3D**: superficies de E′, E″ y tan δ del Maxwell fraccionario (FMM) en función de ω y de α.
+- **Gráficas 3D**: superficies de E′, E″ y tan δ del springpot, FMM, KVF o ZFM en función de ω y de α.
 - **Teoría**: viscoelasticidad lineal, springpot y función de Mittag-Leffler, cada modelo, cada ensayo, cómo se ajustan y recomiendan los modelos, cómo funciona la predicción y referencias. El contenido está en `frontend/teoria.html`, en español y en inglés.
 
 El botón ES/EN de arriba a la derecha cambia la página a inglés y se recuerda en el navegador. Las descargas (CSV, JSON, Python) quedan en español.

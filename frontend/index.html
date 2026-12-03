@@ -298,10 +298,19 @@ small{color:var(--mute)}
 <main id="v3d" hidden>
   <section>
     <h2>Modelo fraccionario (dominio de la frecuencia)</h2>
-    <small>E* = E(ωτ)<sup>α</sup>j<sup>α</sup> / (1 + (ωτ)<sup>α</sup>j<sup>α</sup>). Con α = 1 se recupera Maxwell.</small>
+    <label for="gModel">Modelo</label>
+    <select id="gModel">
+      <option value="FractionalMaxwellGel">FMM · Maxwell fraccionario</option>
+      <option value="FractionalKelvinVoigtS">KVF · Kelvin-Voigt fraccionario</option>
+      <option value="FractionalZenerSolidS">ZFM · Zener fraccionario</option>
+      <option value="SpringPot">Springpot (Scott Blair)</option>
+    </select>
+    <div id="geq" class="eq"></div>
+    <small id="gnote"></small>
     <div class="g2">
-      <div><label for="gE">E [MPa]</label><input type="number" id="gE" value="100" min="0" step="any"></div>
-      <div><label for="gT">τ [s]</label><input type="number" id="gT" value="1" min="0" step="any"></div>
+      <div id="gErw" hidden><label for="gEr">E<sub>r</sub> [MPa]</label><input type="number" id="gEr" value="20" min="0" step="any"></div>
+      <div><label for="gE" id="gEl">E [MPa]</label><input type="number" id="gE" value="100" min="0" step="any"></div>
+      <div><label for="gT" id="gTl">τ [s]</label><input type="number" id="gT" value="1" min="0" step="any"></div>
       <div><label for="gA0">α mínimo</label><input type="number" id="gA0" value="0" min="0" max="1" step="0.01"></div>
       <div><label for="gA1">α máximo</label><input type="number" id="gA1" value="1" min="0" max="1" step="0.01"></div>
       <div><label for="gW0">ω mín (10^x)</label><input type="number" id="gW0" value="-3" step="1"></div>
@@ -1443,46 +1452,81 @@ $("ffit").onclick = () => {
   fracRun();
 };
 
-// Gráficas 3D: FMM en frecuencia
-// x = (ωτ)^α ; c = cos(πα/2) ; s = sen(πα/2)
-// E′ = E(x·c + x²)/(1 + 2xc + x²) ; E″ = E·x·s/(1 + 2xc + x²) ; tan δ = s/(c + x)
-function surfaces(E, tau, a0, a1, da, w0, w1, nw) {
+// Gráficas 3D: E*(ω) de springpot, FMM, KVF y ZFM
+// z = (iωτ)^α = x(c + i s), con x = (ωτ)^α, c = cos(πα/2), s = sen(πα/2)
+const G3 = {
+  FractionalMaxwellGel:{short:"FMM", eq:String.raw`E^{*}(\omega)=E\,\frac{(i\omega\tau)^{\alpha}}{1+(i\omega\tau)^{\alpha}}`,
+    note:"Con α = 1 se recupera Maxwell; con α = 0 es un resorte de módulo E/2."},
+  FractionalKelvinVoigtS:{short:"KVF", eq:String.raw`E^{*}(\omega)=E\left[1+(i\omega\tau)^{\alpha}\right]`,
+    note:"Con α = 1 se recupera Kelvin-Voigt; con α = 0 es un resorte de módulo 2E."},
+  FractionalZenerSolidS:{short:"ZFM", eq:String.raw`E^{*}(\omega)=E_{r}+\left(E_{u}-E_{r}\right)\frac{(i\omega\tau_{\sigma})^{\alpha}}{1+(i\omega\tau_{\sigma})^{\alpha}}`,
+    note:"Con α = 1 se recupera Zener; con α = 0 es un resorte de módulo (Er + Eu)/2."},
+  SpringPot:{short:"Springpot", eq:String.raw`E^{*}(\omega)=E\,(i\omega\tau)^{\alpha}=V\,(i\omega)^{\alpha},\qquad V=E\tau^{\alpha}`,
+    note:"Con α = 0 es un resorte de módulo E y con α = 1 un amortiguador de viscosidad Eτ; tan δ = tan(πα/2) no depende de ω."}};
+// E′ y E″ de cada modelo; P = {E, Er, tau}
+function g3Mod(m, P, x, c, s) {
+  if (m === "SpringPot") return [P.E * x * c, P.E * x * s];
+  if (m === "FractionalKelvinVoigtS") return [P.E * (1 + x * c), P.E * x * s];
+  const d = 1 + 2 * x * c + x * x, f = (x * c + x * x) / d, g = x * s / d;  // z/(1 + z)
+  if (m === "FractionalZenerSolidS") return [P.Er + (P.E - P.Er) * f, (P.E - P.Er) * g];
+  return [P.E * f, P.E * g];
+}
+function surfaces(m, P, a0, a1, da, w0, w1, nw) {
   const al = []; for (let a = a0; a <= a1 + 1e-9; a += da) al.push(+a.toFixed(6));
   const w = Array.from({length: nw}, (_, i) => Math.pow(10, w0 + (w1 - w0) * i / (nw - 1)));
-  const Ep = [], Epp = [], T = [];
+  const fin = v => isFinite(v) ? v : null, Ep = [], Epp = [], T = [];
   for (const wi of w) {
     const rp = [], rpp = [], rt = [];
     for (const a of al) {
-      const x = Math.pow(wi * tau, a), c = Math.cos(Math.PI * a / 2), s = Math.sin(Math.PI * a / 2), d = 1 + 2 * x * c + x * x;
-      rp.push(E * (x * c + x * x) / d); rpp.push(E * x * s / d); rt.push(s / (c + x));
+      // cos(π/2) exacto en α = 1, para que E′ del springpot sea 0 y no un residuo
+      const x = Math.pow(wi * P.tau, a), c = a === 1 ? 0 : Math.cos(Math.PI * a / 2), s = Math.sin(Math.PI * a / 2);
+      const [ep, epp] = g3Mod(m, P, x, c, s);
+      rp.push(fin(ep)); rpp.push(fin(epp)); rt.push(fin(epp / ep));
     }
     Ep.push(rp); Epp.push(rpp); T.push(rt);
   }
   return {al, w, Ep, Epp, T};
 }
+function g3Model() {
+  const m = $("gModel").value, zfm = m === "FractionalZenerSolidS";
+  $("gErw").hidden = !zfm;
+  $("gEl").innerHTML = zfm ? "E<sub>u</sub> [MPa]" : "E [MPa]";
+  $("gTl").innerHTML = zfm ? "τ<sub>σ</sub> [s]" : "τ [s]";
+  $("geq").innerHTML = tex(G3[m].eq);
+  $("gnote").textContent = G3[m].note;
+}
 function draw3d() {
-  const g = id => parseFloat($(id).value);
-  const E = g("gE"), tau = g("gT"), a0 = g("gA0"), a1 = g("gA1"), da = g("gDA"), w0 = g("gW0"), w1 = g("gW1"), nw = Math.round(g("gN"));
-  const bad = [E, tau, a0, a1, da, w0, w1, nw].some(v => !isFinite(v));
-  if (bad || E <= 0 || tau <= 0 || a0 < 0 || a1 > 1 || a0 >= a1 || da <= 0 || w0 >= w1 || nw < 20) {
-    $("gmsg").innerHTML = `<div class="msg err">Revisa los valores: E y τ positivos, 0 ≤ α mín &lt; α máx ≤ 1, y ω mín &lt; ω máx.</div>`;
+  const g = id => parseFloat($(id).value), m = $("gModel").value, zfm = m === "FractionalZenerSolidS";
+  const P = {E:g("gE"), Er:zfm ? g("gEr") : 0, tau:g("gT")};
+  const a0 = g("gA0"), a1 = g("gA1"), da = g("gDA"), w0 = g("gW0"), w1 = g("gW1"), nw = Math.round(g("gN"));
+  const bad = [P.E, P.Er, P.tau, a0, a1, da, w0, w1, nw].some(v => !isFinite(v));
+  if (bad || P.E <= 0 || P.tau <= 0 || (zfm && !(P.Er > 0 && P.E > P.Er)) || a0 < 0 || a1 > 1 || a0 >= a1 || da <= 0 || w0 >= w1 || nw < 20) {
+    $("gmsg").innerHTML = zfm ? `<div class="msg err">Revisa los valores: Er, Eu y τσ positivos con Eu &gt; Er, 0 ≤ α mín &lt; α máx ≤ 1, y ω mín &lt; ω máx.</div>`
+      : `<div class="msg err">Revisa los valores: E y τ positivos, 0 ≤ α mín &lt; α máx ≤ 1, y ω mín &lt; ω máx.</div>`;
     $("g3plots").innerHTML = ""; return;
   }
   $("gmsg").innerHTML = "";
-  const S = surfaces(E, tau, a0, a1, da, w0, w1, nw), logz = $("gLog").checked;
-  const dark = false, fg = dark ? "#e6edf2" : "#17222d", grid = dark ? "#2b3946" : "#d9e1e7";
+  const S = surfaces(m, P, a0, a1, da, w0, w1, nw), logz = $("gLog").checked;
+  const fg = "#17222d", grid = "#d9e1e7";
   const defs = {Ep: ["E′ [MPa]", S.Ep], Epp: ["E″ [MPa]", S.Epp], tan: ["tan δ", S.T]};
   const which = $("gOut").value, keys = which === "all" ? ["Ep", "Epp", "tan"] : [which];
+  const pars = zfm ? `Er = ${P.Er} MPa, Eu = ${P.E} MPa, τσ = ${P.tau} s` : `E = ${P.E} MPa, τ = ${P.tau} s`;
   $("g3plots").innerHTML = keys.map(k => `<section><div id="p3_${k}" class="plot3"></div></section>`).join("");
   for (const k of keys) {
     const [name, z0] = defs[k], z = logz ? z0.map(r => r.map(v => v > 0 ? v : null)) : z0;
     const ax = t => ({title:t, color:fg, gridcolor:grid, backgroundcolor:"rgba(0,0,0,0)", showbackground:false});
     Plotly.newPlot("p3_" + k, [{type:"surface", x:S.al, y:S.w, z, colorscale:"Viridis", colorbar:{title:name, len:.7}}], {
-      title:{text:`${name} — E = ${E} MPa, τ = ${tau} s`, font:{color:fg, size:14}},
+      title:{text:`${name} · ${G3[m].short} — ${pars}`, font:{color:fg, size:14}},
       scene:{xaxis:ax("α"), yaxis:{...ax("ω [rad/s]"), type:"log"}, zaxis:{...ax(name), type:logz ? "log" : "linear"}, camera:{eye:{x:1.6, y:-1.6, z:0.9}}},
       paper_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:40, l:0, r:0, b:0}}, {responsive:true});
   }
 }
+$("gModel").onchange = () => {
+  g3Model();
+  $("gmsg").innerHTML = "";
+  $("g3plots").innerHTML = `<section><small>Pulsa «Graficar» para generar las superficies 3D del modelo fraccionario.</small></section>`;
+};
+g3Model();
 $("g3d").onclick = () => {
   // pausa breve para que se vea «Graficando…» antes del cálculo
   $("g3d").disabled = true; $("g3d").textContent = "Graficando…";

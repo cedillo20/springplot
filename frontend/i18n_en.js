@@ -470,7 +470,11 @@ window.I18N_EN = [
 
   // Gráficas 3D
   ["Modelo fraccionario (dominio de la frecuencia)", "Fractional model (frequency domain)"],
-  ["). Con α = 1 se recupera Maxwell.", "). With α = 1 the Maxwell model is recovered."],
+  ["Con α = 1 se recupera Maxwell; con α = 0 es un resorte de módulo E/2.", "At α = 1 the Maxwell model is recovered; at α = 0 it is a spring of modulus E/2."],
+  ["Con α = 1 se recupera Kelvin-Voigt; con α = 0 es un resorte de módulo 2E.", "At α = 1 the Kelvin-Voigt model is recovered; at α = 0 it is a spring of modulus 2E."],
+  ["Con α = 1 se recupera Zener; con α = 0 es un resorte de módulo (Er + Eu)/2.", "At α = 1 the Zener model is recovered; at α = 0 it is a spring of modulus (Er + Eu)/2."],
+  ["Con α = 0 es un resorte de módulo E y con α = 1 un amortiguador de viscosidad Eτ; tan δ = tan(πα/2) no depende de ω.", "At α = 0 it is a spring of modulus E and at α = 1 a dashpot of viscosity Eτ; tan δ = tan(πα/2) does not depend on ω."],
+  ["Revisa los valores: Er, Eu y τσ positivos con Eu > Er, 0 ≤ α mín < α máx ≤ 1, y ω mín < ω máx.", "Check the values: Er, Eu and τσ positive with Eu > Er, 0 ≤ α min < α max ≤ 1, and ω min < ω max."],
   ["α mínimo", "α minimum"],
   ["α máximo", "α maximum"],
   ["Paso de α", "α step"],
