@@ -50,7 +50,7 @@
   }
 
   // Texto de la página
-  const SKIP = "script,style,.js-plotly-plot,.katex,#prevt,#fname,#xc,#yc,#y2c,#sheet,#sample,.notr";
+  const SKIP = "script,style,.js-plotly-plot,.katex,#prevt,#fname,#xc,#yc,#y2c,#sheet,#sample,.notr,.l-es,.l-en";
   const ATTRS = ["title", "placeholder", "aria-label"];
   const TXT = new WeakMap(), ATT = new WeakMap();
   function doText(n) {

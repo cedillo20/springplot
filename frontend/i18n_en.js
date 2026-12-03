@@ -11,6 +11,11 @@ window.I18N_EN = [
   ["Predicción", "Prediction"],
   ["Orden fraccionario", "Fractional order"],
   ["Gráficas 3D", "3D plots"],
+  ["Teoría", "Theory"],
+  // Pestaña «Teoría» (el contenido trae su propia versión en inglés)
+  ["Contenido", "Contents"],
+  ["Cargando…", "Loading…"],
+  ["No se pudo cargar la teoría. Revisa tu conexión y vuelve a abrir la pestaña.", "The theory could not be loaded. Check your connection and open the tab again."],
   ["·Página creada por", "· Page created by"],
   ["· Ingeniería de Materiales, FIME-UANL", "· Materials Engineering, FIME-UANL"],
   ["Basada en", "Based on"],

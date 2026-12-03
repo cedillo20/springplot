@@ -63,6 +63,19 @@ details.pcard>summary{list-style-position:outside;margin-left:16px}details.pcard
 #prevd>summary h2{display:inline;margin:0}#prevd>summary small{margin-left:8px}#prevd[open]>summary{margin-bottom:10px}
 input[type=range]{width:100%;accent-color:var(--acc);margin:10px 0 2px}
 label.fa{display:flex;align-items:center;gap:6px}label.fa input{width:7.5em;padding:4px 6px}
+/* Pestaña «Teoría»: cada idioma en su bloque */
+html[lang=en] .l-es,html:not([lang=en]) .l-en{display:none}
+.tnav{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+@media(max-width:860px){.tnav{position:static;max-height:none}}
+#tnav a{display:block;padding:5px 8px;margin:0 -8px;border-radius:4px;color:var(--ink);text-decoration:none;font-size:14px}
+#tnav a:hover{background:color-mix(in srgb,var(--acc) 10%,transparent);color:var(--acc)}
+.teo .l-es>*+*,.teo .l-en>*+*{margin-top:18px}
+.teo p,.teo li{line-height:1.55}.teo p{margin:0 0 10px}.teo ul,.teo ol{margin:0 0 10px;padding-left:22px}.teo li{margin:3px 0}
+.teo h3{font:600 15px "Public Sans",sans-serif;margin:18px 0 6px}
+.teo .m.d{overflow-x:auto;overflow-y:hidden;margin:6px 0 10px;padding:2px 0}
+.teo td{white-space:normal;vertical-align:top}.teo table{margin:4px 0 12px}
+.teo .refs li{margin:5px 0;font-size:14px}
+.teo section{scroll-margin-top:12px}
 th.sort{cursor:pointer;user-select:none}th.sort:hover{color:var(--acc)}th.sort[data-dir]::after{content:" " attr(data-dir)}
 button{font:600 15px "Public Sans";padding:10px 16px;border-radius:4px;border:1px solid var(--acc);background:var(--acc);color:var(--bg);cursor:pointer}
 button:hover{filter:brightness(.92)}
@@ -80,7 +93,7 @@ th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-
 button.sm{padding:5px 14px;font-size:13.5px}
 .js-plotly-plot .legend .traces, .js-plotly-plot .legendtoggle{cursor:pointer!important}
 small{color:var(--mute)}
-.tabs{display:flex;gap:4px;margin-top:16px;overflow-x:auto;scrollbar-width:none}
+.tabs{display:flex;gap:4px;margin-top:16px;flex-wrap:wrap}
 .tabs button{white-space:nowrap}
 @media(max-width:520px){.tabs{flex-wrap:wrap}.tabs button{padding:8px 10px}}
 .tabs button{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;color:#cfe5d3;padding:10px 14px}
@@ -133,7 +146,7 @@ small{color:var(--mute)}
         <a class="chip" href="https://github.com/mirandi1/pyRheo" target="_blank" rel="noopener">Basado en pyRheo ↗</a>
       </div>
     </div>
-    <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabpred">Predicción</button><button id="tabfrac">Orden fraccionario</button><button id="tab3d">Gráficas 3D</button></div>
+    <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabpred">Predicción</button><button id="tabfrac">Orden fraccionario</button><button id="tab3d">Gráficas 3D</button><button id="tabteo">Teoría</button></div>
   </div>
 </header>
 <main id="vfit">
@@ -310,6 +323,14 @@ small{color:var(--mute)}
   <div class="stack">
     <div id="g3plots"><section><small>Pulsa «Graficar» para generar las superficies 3D del modelo fraccionario.</small></section></div>
   </div>
+</main>
+
+<main id="vteo" hidden>
+  <section class="tnav">
+    <h2>Contenido</h2>
+    <nav id="tnav" class="notr"></nav>
+  </section>
+  <div class="stack teo" id="teo"><section><small>Cargando…</small></section></div>
 </main>
 
 <footer>
@@ -1157,11 +1178,12 @@ $("pyc").onclick = () => {
 // Pestañas
 function tab(which) {
   const data = which === "fit" || which === "ten";
-  $("vfit").hidden = !data; $("vpred").hidden = which !== "pred"; $("vfrac").hidden = which !== "frac"; $("v3d").hidden = which !== "3d";
-  ["fit", "ten", "pred", "frac", "3d"].forEach(k => $("tab" + k).classList.toggle("on", k === which));
+  $("vfit").hidden = !data; $("vpred").hidden = which !== "pred"; $("vfrac").hidden = which !== "frac"; $("v3d").hidden = which !== "3d"; $("vteo").hidden = which !== "teo";
+  ["fit", "ten", "pred", "frac", "3d", "teo"].forEach(k => $("tab" + k).classList.toggle("on", k === which));
   if (data && which !== mode) { saveMode(); mode = which; applyModeUI(); restoreMode(); }
   if (which === "pred") predSetup();
   if (which === "frac") fracSetup();
+  if (which === "teo") teoSetup();
   // las superficies 3D se calculan al pulsar «Graficar»
 }
 
@@ -1262,7 +1284,7 @@ $("pred").onclick = async () => {
   } catch (e) { perr(e.message); }
   $("pred").disabled = false;
 };
-["fit", "ten", "pred", "frac", "3d"].forEach(k => $("tab" + k).onclick = () => tab(k));
+["fit", "ten", "pred", "frac", "3d", "teo"].forEach(k => $("tab" + k).onclick = () => tab(k));
 applyModeUI();
 
 // Pestaña «Orden fraccionario»: curva del modelo con E, τ y α dados
@@ -1467,9 +1489,38 @@ $("g3d").onclick = () => {
   setTimeout(() => { try { draw3d(); } finally { $("g3d").disabled = false; $("g3d").textContent = "Graficar"; } }, 30);
 };
 
+// Pestaña «Teoría»: el contenido (en español y en inglés) se carga de teoria.html la primera vez
+const TEO = {ready:false};
+async function teoSetup() {
+  if (TEO.ready) return;
+  TEO.ready = true;
+  try {
+    const r = await fetch("/static/teoria.html");
+    if (!r.ok) throw new Error();
+    $("teo").innerHTML = await r.text();
+  } catch (e) {
+    TEO.ready = false;
+    $("teo").innerHTML = `<section><div class="msg err">No se pudo cargar la teoría. Revisa tu conexión y vuelve a abrir la pestaña.</div></section>`;
+    return;
+  }
+  if (katexOk()) $("teo").querySelectorAll(".m").forEach(el =>
+    katex.render(el.textContent, el, {throwOnError:false, displayMode:el.classList.contains("d")}));
+  $("teo").querySelectorAll("[data-go]").forEach(b => b.onclick = () => { tab(b.dataset.go); window.scrollTo(0, 0); });
+  teoNav();
+}
+// índice con los títulos del idioma visible
+function teoNav() {
+  if (!TEO.ready) return;
+  const box = $("teo").querySelector(I18N.lang === "en" ? ".l-en" : ".l-es");
+  if (!box) return;
+  $("tnav").innerHTML = [...box.querySelectorAll("section[id]")].map(s =>
+    `<a href="#${s.id}">${esc(s.querySelector("h2").textContent)}</a>`).join("");
+  $("tnav").querySelectorAll("a").forEach(a => a.onclick = e => { e.preventDefault(); $(a.hash.slice(1)).scrollIntoView({behavior:"smooth"}); });
+}
+
 // Idioma: textos que se arman con valores del formulario
 I18N.onChange(() => {
-  advSummary(); modelCounts();
+  advSummary(); modelCounts(); teoNav();
   if (mode === "ten" && last && last.test === "tension" && !$("res").hidden) renderTension(last, false);
 });
 I18N.init();

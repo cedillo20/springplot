@@ -11,6 +11,7 @@ En línea: https://springplot.up.railway.app
 - **Predicción**: evalúa un modelo ajustado en otra respuesta (creep, relajación o SAOS).
 - **Orden fraccionario**: curva de springpot, FMM, KVF o ZFM (relajación, creep u oscilación) con E y τ fijos y α de 0 a 1 en un deslizador o escrito (lo que quede fuera se ajusta a 0 o a 1). Se pueden fijar curvas para compararlas y cargar los parámetros del último ajuste.
 - **Gráficas 3D**: superficies de E′, E″ y tan δ del Maxwell fraccionario (FMM) en función de ω y de α.
+- **Teoría**: viscoelasticidad lineal, springpot y función de Mittag-Leffler, cada modelo, cada ensayo, cómo se ajustan y recomiendan los modelos, cómo funciona la predicción y referencias. El contenido está en `frontend/teoria.html`, en español y en inglés.
 
 El botón ES/EN de arriba a la derecha cambia la página a inglés y se recuerda en el navegador. Las descargas (CSV, JSON, Python) quedan en español.
 
@@ -52,6 +53,7 @@ Si pyRheo no se puede importar, la página usa un respaldo con SciPy (Maxwell y 
 - `backend/hiperelastico.py`: ajuste Neo-Hookeano y Mooney-Rivlin.
 - `backend/tests/`: pruebas con pytest.
 - `frontend/index.html`: interfaz (Plotly y KaTeX).
+- `frontend/teoria.html`: contenido de la pestaña «Teoría» (español e inglés).
 - `frontend/i18n.js` y `frontend/i18n_en.js`: traducción al inglés de la página, de los mensajes del servidor y de las gráficas.
 
 ## Endpoints

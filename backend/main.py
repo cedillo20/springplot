@@ -28,6 +28,15 @@ G_NAME = "E(t) = Tensión/Deformación [MPa]"
 app = FastAPI(title="SpringPlot")
 
 
+@app.middleware("http")
+async def revalidate(request, call_next):
+    """La página y sus archivos se revalidan en cada visita, para que tras un despliegue no quede una versión vieja."""
+    resp = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 def _norm(s):
     return unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower().strip()
 
