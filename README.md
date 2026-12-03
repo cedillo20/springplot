@@ -12,6 +12,8 @@ En línea: https://springplot.up.railway.app
 - **Orden fraccionario**: curva de springpot, FMM, KVF o ZFM (relajación, creep u oscilación) con E y τ fijos y α en un deslizador. Se pueden fijar curvas para compararlas y cargar los parámetros del último ajuste.
 - **Gráficas 3D**: superficies de E′, E″ y tan δ del Maxwell fraccionario (FMM) en función de ω y de α.
 
+El botón ES/EN de arriba a la derecha cambia la página a inglés y se recuerda en el navegador. Las descargas (CSV, JSON, Python) quedan en español.
+
 ## Archivos de entrada
 
 `.xlsx`, `.xls` o `.csv`.
@@ -50,6 +52,7 @@ Si pyRheo no se puede importar, la página usa un respaldo con SciPy (Maxwell y 
 - `backend/hiperelastico.py`: ajuste Neo-Hookeano y Mooney-Rivlin.
 - `backend/tests/`: pruebas con pytest.
 - `frontend/index.html`: interfaz (Plotly y KaTeX).
+- `frontend/i18n.js` y `frontend/i18n_en.js`: traducción al inglés de la página, de los mensajes del servidor y de las gráficas.
 
 ## Endpoints
 

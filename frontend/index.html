@@ -10,6 +10,8 @@
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="/static/i18n_en.js"></script>
+<script src="/static/i18n.js"></script>
 <style>
 :root{color-scheme:light;--bg:#ffffff;--panel:#fafcfb;--ink:#1c2a22;--mute:#5d6b63;--line:#d8e0da;--acc:#0b6b3a;--acc2:#c2571a;--hdr:#0b5a33;--hdr2:#8cc63f}
 *{box-sizing:border-box}
@@ -33,6 +35,11 @@ header p{margin:0;color:#d7ead9;max-width:62ch;font-size:14.5px}
 .chip{font-size:12.5px;line-height:1;padding:7px 11px;border:1px solid rgba(255,255,255,.3);border-radius:999px;color:#e3f1e5;text-decoration:none;background:var(--hdr)}
 a.chip:hover,a.chip:focus-visible{border-color:#fff;color:#fff}
 @media(max-width:860px){.hdeco{display:none}.chips{margin-left:0}}
+/* idioma */
+.lang{position:absolute;top:8px;right:24px;z-index:2;display:flex;border:1px solid rgba(255,255,255,.45);border-radius:999px;overflow:hidden}
+.lang button{font:600 12px "Public Sans",sans-serif;padding:4px 10px;border:0;border-radius:0;background:transparent;color:#e3f1e5}
+.lang button.on{background:#fff;color:var(--hdr)}
+.lang button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 footer{margin-top:0;background:#f1f5f2;border-top:1px solid var(--line);color:var(--mute);font-size:13px}
 footer .in{padding-top:18px;padding-bottom:22px}
 footer p{margin:0 0 6px}
@@ -108,6 +115,7 @@ small{color:var(--mute)}
     </g>
   </svg>
   <div class="in">
+    <div class="lang notr" role="group" aria-label="Idioma / Language"><button data-lang="es" aria-pressed="true" class="on">ES</button><button data-lang="en" aria-pressed="false">EN</button></div>
     <div class="brand">
       <svg class="logo" viewBox="0 0 48 48" role="img" aria-label="Logo de SpringPlot: un resorte que se convierte en una curva graficada">
         <path d="M9 8V39H41" fill="none" stroke="#ffffff" stroke-opacity=".4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -323,7 +331,7 @@ const LEG = {orientation:"h", bgcolor:"#f3f8f4", bordercolor:"#b9cfbf", borderwi
 // Leyenda debajo del título del eje x, en tantas columnas como quepan; la altura de la gráfica crece con la leyenda
 const LEGPX = {};
 function withLegend(id, traces, layout, plotH) {
-  const div = $(id), names = traces.filter(t => t.showlegend !== false && t.name).map(t => String(t.name).replace(/<[^>]+>/g, ""));
+  const div = $(id), names = traces.filter(t => t.showlegend !== false && t.name).map(t => I18N.tr(String(t.name)).replace(/<[^>]+>/g, ""));
   const ctx = (withLegend.c ||= document.createElement("canvas").getContext("2d"));
   ctx.font = '12.5px "Public Sans", sans-serif';
   // entrywidth es el ancho del texto; cada elemento suma unos 56 px de símbolo y separación; las columnas caben en el área de la gráfica
@@ -578,7 +586,7 @@ function hyperBlock(d, s3, s2) {
     `<tr><td>${s3(b.hasta_pct)} %</td><td>${s3(b.NeoHookeano.mu)} <small>(AAD ${s3(b.NeoHookeano.aad_pct)} %)</small></td>` +
     `<td>${s3(b.MooneyRivlin.mu)} <small>(AAD ${s3(b.MooneyRivlin.aad_pct)} %)</small></td><td>${s3(b.MooneyRivlin.C10)}</td><td>${s3(b.MooneyRivlin.C01)}</td></tr>`).join("")).join("");
   return `<h3 style="margin:18px 0 6px">Modelos hiperelásticos <small style="font-weight:400;color:var(--mute)">(no normados por ASTM)</small></h3>` +
-    `<div class="eq">${tex(String.raw`\text{Neo-Hookeano: } P = 2C_{10}\left(\lambda-\lambda^{-2}\right) \qquad \text{Mooney-Rivlin: } P = 2\left(C_{10}+\frac{C_{01}}{\lambda}\right)\left(\lambda-\lambda^{-2}\right)`)}` +
+    `<div class="eq">${tex(String.raw`\text{${I18N.tr("Neo-Hookeano")}: } P = 2C_{10}\left(\lambda-\lambda^{-2}\right) \qquad \text{Mooney-Rivlin: } P = 2\left(C_{10}+\frac{C_{01}}{\lambda}\right)\left(\lambda-\lambda^{-2}\right)`)}` +
     `<small>λ = 1 + ε (deformación desde el cero corregido), P = esfuerzo nominal. μ = 2(C<sub>10</sub> + C<sub>01</sub>) es el módulo de corte inicial y E<sub>0</sub> = 3μ el de Young inicial (incompresible).</small></div>` +
     `<div class="scroll"><table><tr><th>Probeta</th><th>Modelo</th><th>C<sub>10</sub> [MPa]</th><th>C<sub>01</sub> [MPa]</th><th>μ [MPa]</th><th>E<sub>0</sub> = 3μ [MPa]</th><th>R²</th><th>AAD [%]</th></tr>${rows.join("")}` +
     `<tr><th colspan="2">Promedio ± DE</th><th>NH: ${st(R.NeoHookeano && R.NeoHookeano.C10)}<br>MR: ${st(R.MooneyRivlin && R.MooneyRivlin.C10)}</th><th>MR: ${st(R.MooneyRivlin && R.MooneyRivlin.C01)}</th>` +
@@ -1005,8 +1013,9 @@ function save(content, name, type) {
 // Título de la imagen descargada
 function plotTitle() {
   const m = last.meta || {}, name = String(m.archivo || "").replace(/\.[^.]+$/, "");
-  if (last.test === "tension") return "Ensayo de tensión de " + name;
-  return "Ajuste de " + name + (m.muestra && m.n_muestras > 1 ? " · " + m.muestra : "");
+  const en = I18N.lang === "en";
+  if (last.test === "tension") return (en ? "Tensile test of " : "Ensayo de tensión de ") + name;
+  return (en ? "Fit of " : "Ajuste de ") + name + (m.muestra && m.n_muestras > 1 ? " · " + m.muestra : "");
 }
 // Imagen descargada: copia de la gráfica con título y fondo blanco, con los residuos debajo si están visibles
 const plotImage = async format => {
@@ -1431,6 +1440,13 @@ $("g3d").onclick = () => {
   $("g3d").disabled = true; $("g3d").textContent = "Graficando…";
   setTimeout(() => { try { draw3d(); } finally { $("g3d").disabled = false; $("g3d").textContent = "Graficar"; } }, 30);
 };
+
+// Idioma: textos que se arman con valores del formulario
+I18N.onChange(() => {
+  advSummary(); modelCounts();
+  if (mode === "ten" && last && last.test === "tension" && !$("res").hidden) renderTension(last, false);
+});
+I18N.init();
 </script>
 </body>
 </html>
