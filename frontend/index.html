@@ -1336,8 +1336,14 @@ function fracPlot() {
   };
   FR.fixed.forEach((c, i) => add(c, COLORS[1 + i % (COLORS.length - 1)], `α = ${c.a.toFixed(3)} (fijada)`, 1.8));
   add(C, COLORS[0], `α = ${C.a.toFixed(3)}`, 3);
+  // el eje vertical abarca al menos las décadas del horizontal, para que la pendiente se vea en su proporción real
+  const lg = v => v.filter(y => y > 0).map(Math.log10), ly = tr.flatMap(t => lg(t.y)), lx = tr.flatMap(t => lg(t.x));
+  let y0 = Math.min(...ly), y1 = Math.max(...ly);
+  const dx = Math.max(...lx) - Math.min(...lx);
+  if (y1 - y0 < dx) { const c = (y0 + y1) / 2; y0 = c - dx / 2; y1 = c + dx / 2; }
+  const pad = 0.04 * (y1 - y0);
   Plotly.react("fplot", tr, withLegend("fplot", tr, {xaxis:{type:"log", title:FAX[C.resp][0], color:fg, gridcolor:grid},
-    yaxis:{type:"log", title:FAX[C.resp][1], color:fg, gridcolor:grid},
+    yaxis:{type:"log", title:FAX[C.resp][1], color:fg, gridcolor:grid, range:ly.length ? [y0 - pad, y1 + pad] : undefined},
     paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:10, r:10}}, 400), {responsive:true}).then(() => fitLegend("fplot"));
   const tpl = saos ? SAOS_EQ[C.model] : DOC_EQ[`${C.resp}:${C.model}`], vals = {...C.params, ...C.der, alpha:C.a}, lhs = FLHS[C.resp];
   $("feq").innerHTML = tpl ? `<div class="eq">${tex(`${lhs}=${fillEq(tpl, vals, false)}`)}</div>` +
@@ -1345,8 +1351,11 @@ function fracPlot() {
   $("fh").textContent = `${{relaxation:"Relajación", creep:"Creep", saos:"Oscilación"}[C.resp]} · ${pretty(C.model)}`;
   const der = Object.entries(C.der).map(([k, v]) => `${PSYM[k][0]} = ${fmt(v)} ${docUnit(k)}`).join(", ");
   $("finfo").innerHTML = (der ? `Derivado: ${der}. ` : "") +
-    (C.model === "SpringPot" ? (saos ? "En oscilación, tan δ = tan(πα/2) en todas las frecuencias y |E*| = V en ω = 1 rad/s. "
-      : `En escala log-log la pendiente es ${C.resp === "creep" ? "α" : "−α"}. `) : "") +
+    (C.model === "SpringPot" ? {
+      relaxation:"En escala log-log es una recta de pendiente −α: con α → 0 es horizontal (resorte, E(t) = V) y con α → 1 tiende a un amortiguador, que solo responde en t = 0. ",
+      creep:"En escala log-log es una recta de pendiente α: con α → 0 es horizontal (resorte, D(t) = 1/V) y con α → 1 crece linealmente con t (amortiguador, D(t) = t/V). ",
+      saos:"En oscilación, tan δ = tan(πα/2) en todas las frecuencias y |E*| = V en ω = 1 rad/s. Con α → 0, E′ = V es horizontal y E″ → 0 (resorte); con α → 1, E″ = Vω y E′ → 0 (amortiguador). "}[C.resp] : "") +
+    "El eje vertical abarca al menos tantas décadas como el horizontal, para que la pendiente se vea en su proporción real. " +
     (FR.fixed.length ? "Cada curva fijada conserva los parámetros con los que se calculó." : "«Fijar curva» deja la curva actual para compararla con otros valores de α.");
 }
 $("falpha").oninput = fracRun;
