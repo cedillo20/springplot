@@ -659,8 +659,8 @@ def frac_curve(q: FracIn):
         raise HTTPException(400, "Necesita pyRheo instalado en el servidor.")
     if q.response not in ("creep", "relaxation", "saos") or q.model not in FRAC_KEYS:
         raise HTTPException(400, "Modelo o respuesta no válidos.")
-    if not (0.01 <= q.alpha <= 0.99):
-        raise HTTPException(400, "α debe estar entre 0.01 y 0.99.")
+    if not (0 <= q.alpha <= 1):
+        raise HTTPException(400, "α debe estar entre 0 y 1.")
     p = {k: float(q.params.get(k, float("nan"))) for k in FRAC_KEYS[q.model]}
     if not all(np.isfinite(v) and v > 0 for v in p.values()):
         raise HTTPException(400, "Los parámetros deben ser números positivos.")
@@ -672,13 +672,26 @@ def frac_curve(q: FracIn):
         raise HTTPException(400, "Usa de 20 a 400 puntos.")
     x = np.logspace(q.x_min, q.x_max, q.n)
     d = {**p, "alpha": q.alpha}
-    try:
-        y = model_eval(q.response, q.model, modelos_doctor.to_native(q.response, q.model, d), x)
-    except Exception as e:
-        raise HTTPException(400, str(e))
+    if q.alpha == 0:
+        # con alpha = 0 cada springpot es un resorte de módulo V y el modelo queda elástico
+        E0 = {"SpringPot": p.get("V"), "FractionalMaxwellGel": p.get("E", 0) / 2, "FractionalKelvinVoigtS": 2 * p.get("E", 0),
+              "FractionalZenerSolidS": (p.get("E_r", 0) + p.get("E_u", 0)) / 2}[q.model]
+        one = np.ones_like(x)
+        y = {"relaxation": E0 * one, "creep": one / E0, "saos": np.concatenate([E0 * one, 0 * one])}[q.response]
+    else:
+        try:
+            y = model_eval(q.response, q.model, modelos_doctor.to_native(q.response, q.model, d), x)
+        except Exception as e:
+            raise HTTPException(400, str(e))
+        if q.alpha == 1 and q.model == "SpringPot" and q.response == "saos":
+            y[:q.n] = 0  # E' = V ω cos(π/2) = 0 (amortiguador)
     ys = [y[:q.n], y[q.n:]] if q.response == "saos" else [y]
-    der = (modelos_doctor.derived("relaxation", q.model, d) if q.model == "FractionalZenerSolidS"
-           else {"V": p["E"] * p["tau"] ** q.alpha} if "E" in p else {})
+    try:
+        der = (modelos_doctor.derived("relaxation", q.model, d) if q.model == "FractionalZenerSolidS" and q.alpha > 0
+               else {"V": p["E"] * p["tau"] ** q.alpha} if "E" in p else {})
+    except (OverflowError, ZeroDivisionError):
+        der = {}  # tau_epsilon se va al infinito con alpha muy pequeña
+    der = {k: float(v) for k, v in der.items() if np.isfinite(v)}
     return {"x": x.tolist(), "ys": [[float(v) if np.isfinite(v) and v > 0 else None for v in c] for c in ys], "derivados": der}
 
 

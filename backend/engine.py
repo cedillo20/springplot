@@ -109,9 +109,9 @@ def _fzss_creep(p, t, ml=ML_EXACT):
     from pyRheo.mittag_leffler.ml_garrappa import E_alpha_beta
     from pyRheo.mittag_leffler.ml_pade63 import R_alpha_beta_6_3
     Gp, Gs, V, a = (float(p[k]) for k in ("G_p", "G_s", "V", "alpha"))
-    tau_r = (V / Gs) ** (1 / a) * ((Gp + Gs) / Gp) ** (1 / a)
     t = np.asarray(t, float)
-    z = -np.power(t / tau_r, a)
+    # (t/tau_r)^alpha sin calcular tau_r, que se desborda con alpha pequeña
+    z = -np.power(t, a) * (Gs / V) * (Gp / (Gp + Gs))
     with np.errstate(all="ignore"):
         if ml == ML_EXACT:
             try:
