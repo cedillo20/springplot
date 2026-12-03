@@ -109,6 +109,7 @@ small{color:var(--mute)}
 .pcard h3 small{font-weight:400}
 .pcard .eq{overflow-x:auto;overflow-y:hidden;padding:2px 0;font-size:14px}
 .pcard .eq .lbl{font-size:12px;color:var(--mute)}
+#geq{overflow-x:auto;overflow-y:hidden;padding:2px 0}#geq .katex{font-size:1.05em}
 .pcard table{margin-top:6px;background:rgba(255,255,255,.65)}
 .pcard td{white-space:normal}.pcard td:nth-child(2){white-space:nowrap}
 .pcard tr.imp td:first-child,.pcard tr.imp td:nth-child(2){font-weight:700}
@@ -1461,7 +1462,7 @@ const G3 = {
     note:"Con α = 1 se recupera Kelvin-Voigt; con α = 0 es un resorte de módulo 2E."},
   FractionalZenerSolidS:{short:"ZFM", eq:String.raw`E^{*}(\omega)=E_{r}+\left(E_{u}-E_{r}\right)\frac{(i\omega\tau_{\sigma})^{\alpha}}{1+(i\omega\tau_{\sigma})^{\alpha}}`,
     note:"Con α = 1 se recupera Zener; con α = 0 es un resorte de módulo (Er + Eu)/2."},
-  SpringPot:{short:"Springpot", eq:String.raw`E^{*}(\omega)=E\,(i\omega\tau)^{\alpha}=V\,(i\omega)^{\alpha},\qquad V=E\tau^{\alpha}`,
+  SpringPot:{short:"Springpot", eq:String.raw`\begin{gathered}E^{*}(\omega)=E\,(i\omega\tau)^{\alpha}=V\,(i\omega)^{\alpha}\\ V=E\tau^{\alpha}\end{gathered}`,
     note:"Con α = 0 es un resorte de módulo E y con α = 1 un amortiguador de viscosidad Eτ; tan δ = tan(πα/2) no depende de ω."}};
 // E′ y E″ de cada modelo; P = {E, Er, tau}
 function g3Mod(m, P, x, c, s) {
