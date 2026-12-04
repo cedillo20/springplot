@@ -928,6 +928,13 @@ function fillEq(tpl, P, numeric) {
   });
 }
 const katexOk = () => typeof katex !== "undefined";
+// KaTeX se carga con defer, después de este script: lo que se dibuja al abrir la página espera a que llegue
+const onKatex = fn => {
+  if (katexOk()) return fn();
+  const s = document.querySelector('script[src*="katex.min.js"]');
+  if (s) s.addEventListener("load", () => fn(), {once:true});
+  else fn();
+};
 // Ecuaciones en tensión, notación del doctor
 const DOC_EQ = {
   "creep:SpringPot": String.raw`\frac{t^{«alpha»}}{«V»\,\Gamma(«1+alpha»)}`,
@@ -1527,7 +1534,7 @@ $("gModel").onchange = () => {
   $("gmsg").innerHTML = "";
   $("g3plots").innerHTML = `<section><small>Pulsa «Graficar» para generar las superficies 3D del modelo fraccionario.</small></section>`;
 };
-g3Model();
+onKatex(g3Model);
 $("g3d").onclick = () => {
   // pausa breve para que se vea «Graficando…» antes del cálculo
   $("g3d").disabled = true; $("g3d").textContent = "Graficando…";
@@ -1548,8 +1555,8 @@ async function teoSetup() {
     $("teo").innerHTML = `<section><div class="msg err">No se pudo cargar la teoría. Revisa tu conexión y vuelve a abrir la pestaña.</div></section>`;
     return;
   }
-  if (katexOk()) $("teo").querySelectorAll(".m").forEach(el =>
-    katex.render(el.textContent, el, {throwOnError:false, displayMode:el.classList.contains("d")}));
+  onKatex(() => $("teo").querySelectorAll(".m").forEach(el =>
+    katex.render(el.textContent, el, {throwOnError:false, displayMode:el.classList.contains("d")})));
   $("teo").querySelectorAll("[data-go]").forEach(b => b.onclick = () => { tab(b.dataset.go); window.scrollTo(0, 0); });
   teoNav();
 }
