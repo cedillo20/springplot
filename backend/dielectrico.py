@@ -21,9 +21,11 @@ MODELS = {
     "ColeDavidson": ("Cole-Davidson", ["eps_inf", "d_eps", "tau", "beta"]),
     "HavriliakNegami": ("Havriliak-Negami", ["eps_inf", "d_eps", "tau", "alpha", "beta"]),
     "Fraccional2CR": ("Fraccionario de dos elementos (2CR)", ["eps_inf", "d_eps", "tau1", "a1", "tau2", "a2"]),
+    "DobleHN": ("Dos relajaciones (HN + HN)", ["eps_inf", "d_eps", "tau", "alpha", "beta", "d_eps_b", "tau_b", "alpha_b", "beta_b"]),
 }
 COND = ["sigma", "s"]  # término de conducción
-ORDERS = ("alpha", "beta", "a1", "a2", "s")
+ORDERS = ("alpha", "beta", "a1", "a2", "s", "alpha_b", "beta_b")
+SECOND = ("d_eps_b", "tau_b", "alpha_b", "beta_b")  # segunda relajación de DobleHN
 
 
 def eps_star(model, p, w, cond=False):
@@ -37,6 +39,8 @@ def eps_star(model, p, w, cond=False):
         a = p.get("alpha", 1.0)
         bb = p.get("beta", 1.0)
         e = p["eps_inf"] + p["d_eps"] / (1 + (iw * p["tau"]) ** a) ** bb
+        if model == "DobleHN":
+            e = e + p["d_eps_b"] / (1 + (iw * p["tau_b"]) ** p["alpha_b"]) ** p["beta_b"]
     if cond:
         # σ a ω = 1 rad/s; con s = 1 es conducción de corriente directa (ε″ = σ/(ε0 ω))
         e = e + (p["sigma"] / EPS0) * iw ** -p["s"]
@@ -52,13 +56,14 @@ def response(model, p, w, domain, cond=False):
     return np.real(e), -np.imag(e)
 
 
-def peak_frequency(model, p):
-    """Frecuencia del máximo de ε″ de la relajación [rad/s] (Havriliak-Negami y casos particulares)."""
+def peak_frequency(model, p, second=False):
+    """Frecuencia del máximo de ε″ de una relajación [rad/s] (Havriliak-Negami y casos particulares)."""
     if model == "Fraccional2CR":
         return None
-    a, b = p.get("alpha", 1.0), p.get("beta", 1.0)
+    sfx = "_b" if second else ""
+    a, b = p.get("alpha" + sfx, 1.0), p.get("beta" + sfx, 1.0)
     r = np.sin(a * np.pi / (2 * (b + 1))) / np.sin(a * b * np.pi / (2 * (b + 1)))
-    return float(r ** (1 / a) / p["tau"])
+    return float(r ** (1 / a) / p["tau" + sfx])
 
 
 def _names(model, cond):
@@ -89,6 +94,10 @@ def _starts(model, cond, w, y1, y2, domain):
             cands = [{**base, "beta": b} for b in (0.4, 0.7, 0.99)]
         elif model == "HavriliakNegami":
             cands = [{**base, "alpha": a, "beta": b} for a in (0.5, 0.9) for b in (0.5, 0.9)]
+        elif model == "DobleHN":
+            # segunda relajación más rápida (o más lenta) que la principal
+            cands = [{**base, "alpha": 0.8, "beta": 0.5, "d_eps_b": de / 3, "tau_b": tau * f, "alpha_b": 0.5, "beta_b": 0.9}
+                     for f in (1e-2, 1e-3, 1e2)]
         else:
             cands = [{"eps_inf": einf, "d_eps": de, "tau1": tau, "a1": a1, "tau2": tau * f, "a2": a2}
                      for a1, a2, f in ((0.9, 0.3, 10.0), (0.5, 0.5, 100.0), (0.95, 0.6, 0.01))]
@@ -124,24 +133,34 @@ def fit_model(model, w, y1, y2, domain="permitividad", cond=False):
     lb = np.array([0.0 if n in ORDERS else -np.inf for n in names])
     ub = np.array([1.0 if n in ORDERS else np.inf for n in names])
     lb[[i for i, n in enumerate(names) if n in ORDERS]] = 1e-3
-    best = None
-    for p0 in _starts(model, cond, w, y1, y2, domain):
-        th0 = np.clip(_pack(names, p0), lb + 1e-9, ub - 1e-9)
+    fun = lambda th: res_fn(_unpack(names, th))
+
+    def run(th0, nfev):
         try:
-            r = least_squares(lambda th: res_fn(_unpack(names, th)), th0, bounds=(lb, ub), x_scale="jac", max_nfev=3000)
+            return least_squares(fun, th0, bounds=(lb, ub), x_scale="jac", max_nfev=nfev)
         except Exception:
-            continue
-        if best is None or r.cost < best.cost:
-            best = r
+            return None
+
+    # pasada corta con todos los arranques; se terminan los 3 mejores
+    short = [run(np.clip(_pack(names, p0), lb + 1e-9, ub - 1e-9), 60) for p0 in _starts(model, cond, w, y1, y2, domain)]
+    short = sorted((r for r in short if r is not None and np.isfinite(r.cost)), key=lambda r: r.cost)[:3]
+    full = [run(r.x, 3000) for r in short]
+    best = min((r for r in full if r is not None), key=lambda r: r.cost, default=None)
     if best is None:
         raise RuntimeError("El ajuste no convergió.")
     p = _unpack(names, best.x)
+    if model == "DobleHN" and p["tau_b"] > p["tau"]:
+        # la relajación principal es la más lenta; la segunda, la más rápida
+        for k1, k2 in (("d_eps", "d_eps_b"), ("tau", "tau_b"), ("alpha", "alpha_b"), ("beta", "beta_b")):
+            p[k1], p[k2] = p[k2], p[k1]
     r = res_fn(p)
     with np.errstate(all="ignore"):
         unc, extra = engine._ci(names, [n in ORDERS for n in names], [p[n] for n in names], res_fn, bounded=ORDERS)
-        der = {"eps_s": engine._delta(lambda q: q["eps_inf"] + q["d_eps"], extra)}
+        der = {"eps_s": engine._delta(lambda q: q["eps_inf"] + q["d_eps"] + q.get("d_eps_b", 0.0), extra)}
         if peak_frequency(model, p) is not None:
             der["f_pico"] = engine._delta(lambda q: peak_frequency(model, q) / (2 * np.pi), extra)
+        if model == "DobleHN":
+            der["f_pico_b"] = engine._delta(lambda q: peak_frequency(model, q, True) / (2 * np.pi), extra)
     n = len(y1)
     r1, r2 = response(model, p, w, domain, cond)
 
@@ -167,6 +186,13 @@ def fit_all(w, y1, y2, models, domain="permitividad", cond=False, tol_pct=engine
         except Exception as e:
             out.append({"model": m, "nombre": MODELS[m][0], "error": str(e)})
     rec = engine.recommend(out, 2 * len(w), tol_pct)
+    if rec and rec["regla"] == "bic":
+        # ningún modelo llega a la incertidumbre: no se recomienda ninguno
+        rec["sin_ajuste"] = True
+        rec["rms_min"] = min(engine._rms_pct(r) for r in out if "error" not in r)
+        rec["modelo_rms_min"] = min((r for r in out if "error" not in r), key=engine._rms_pct)["model"]
+        for r in out:
+            r["recomendado"] = False
     if rec:
         rec["criterio"] = (f"entre los modelos con todos sus parámetros determinados (IC 95 %: factor <= {engine.DET_FACTOR:g} "
                            f"en ε∞, Δε, τ y σ; semiancho <= {engine.DET_ORDER:g} en exponentes), el de menos parámetros "

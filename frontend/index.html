@@ -237,8 +237,8 @@ small{color:var(--mute)}
   <section>
     <h2>Espectroscopía dieléctrica</h2>
     <small>Ajusta modelos de relajación dieléctrica a la parte real e imaginaria de la permitividad (o del módulo eléctrico) medidas en función de la frecuencia.</small>
-    <div class="drop" id="ddrop" tabindex="0" role="button" style="margin-top:12px">Arrastra un .csv o .xlsx, o haz clic para elegir</div>
-    <input type="file" id="dfile" accept=".xlsx,.xls,.csv" hidden>
+    <div class="drop" id="ddrop" tabindex="0" role="button" style="margin-top:12px">Arrastra un .csv, .txt o .xlsx, o haz clic para elegir</div>
+    <input type="file" id="dfile" accept=".xlsx,.xls,.csv,.txt,.prn,.dat" hidden>
     <small id="dfname"></small>
     <div id="dshw" hidden><label for="dsheet">Hoja con los datos</label><select id="dsheet"></select></div>
     <label for="dxc">Columna de frecuencia</label><select id="dxc"></select>
@@ -247,7 +247,10 @@ small{color:var(--mute)}
     <div class="g2">
       <div><label for="dxu">Frecuencia en</label><select id="dxu"><option value="Hz">Hz</option><option value="rad/s">rad/s</option></select></div>
       <div><label for="ddom">Los datos son</label><select id="ddom"><option value="permitividad">Permitividad ε′, ε″</option><option value="modulo">Módulo eléctrico M′, M″</option></select></div>
+      <div><label for="dfmin">Frecuencia mínima a ajustar</label><input type="number" id="dfmin" min="0" step="any" placeholder="todo el rango"></div>
+      <div><label for="dfmax">Frecuencia máxima a ajustar</label><input type="number" id="dfmax" min="0" step="any" placeholder="todo el rango"></div>
     </div>
+    <small>En las unidades de la frecuencia. Sirve para dejar fuera puntos con errores del equipo o un proceso que no quieres ajustar; los puntos excluidos se muestran en gris.</small>
     <label>Modelos</label>
     <div class="models" id="dmods"></div>
     <label style="display:flex;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="dcond"> Agregar conducción: σ/(ε₀)·(iω)<sup>−s</sup></label>
@@ -1351,22 +1354,26 @@ $("pred").onclick = async () => {
 
 // Pestaña «Dieléctrico»
 const DM = {Debye:"Debye", ColeCole:"Cole-Cole", ColeDavidson:"Cole-Davidson", HavriliakNegami:"Havriliak-Negami",
-  Fraccional2CR:"Fraccionario de dos elementos (2CR)"};
+  Fraccional2CR:"Fraccionario de dos elementos (2CR)", DobleHN:"Dos relajaciones (HN + HN)"};
 const DEQ = {
   Debye: String.raw`\varepsilon_{\infty}+\frac{\Delta\varepsilon}{1+i\omega\tau}`,
   ColeCole: String.raw`\varepsilon_{\infty}+\frac{\Delta\varepsilon}{1+(i\omega\tau)^{\alpha}}`,
   ColeDavidson: String.raw`\varepsilon_{\infty}+\frac{\Delta\varepsilon}{(1+i\omega\tau)^{\beta}}`,
   HavriliakNegami: String.raw`\varepsilon_{\infty}+\frac{\Delta\varepsilon}{\left[1+(i\omega\tau)^{\alpha}\right]^{\beta}}`,
-  Fraccional2CR: String.raw`\varepsilon_{\infty}+\Delta\varepsilon-\frac{\Delta\varepsilon}{1+(i\omega\tau_{1})^{-\alpha_{1}}+(i\omega\tau_{2})^{-\alpha_{2}}}`};
+  Fraccional2CR: String.raw`\varepsilon_{\infty}+\Delta\varepsilon-\frac{\Delta\varepsilon}{1+(i\omega\tau_{1})^{-\alpha_{1}}+(i\omega\tau_{2})^{-\alpha_{2}}}`,
+  DobleHN: String.raw`\varepsilon_{\infty}+\frac{\Delta\varepsilon}{\left[1+(i\omega\tau)^{\alpha}\right]^{\beta}}+\frac{\Delta\varepsilon_{2}}{\left[1+(i\omega\tau_{2})^{\alpha_{2}}\right]^{\beta_{2}}}`};
 const DSYM = {eps_inf:["ε<sub>∞</sub>", "", "permitividad a alta frecuencia"], d_eps:["Δε", "", "intensidad de la relajación (ε<sub>s</sub> − ε<sub>∞</sub>)"],
   tau:["τ", "s", "tiempo de relajación"], alpha:["α", "", "ancho de la relajación (1 = Debye)"], beta:["β", "", "asimetría de la relajación (1 = simétrica)"],
   tau1:["τ<sub>1</sub>", "s", "tiempo del primer elemento"], a1:["α<sub>1</sub>", "", "orden del primer elemento"],
   tau2:["τ<sub>2</sub>", "s", "tiempo del segundo elemento"], a2:["α<sub>2</sub>", "", "orden del segundo elemento"],
   sigma:["σ", "S/m", "conductividad (a ω = 1 rad/s; con s = 1, de corriente directa)"], s:["s", "", "exponente de la conducción"],
-  eps_s:["ε<sub>s</sub>", "", "permitividad estática (ε<sub>∞</sub> + Δε)"], f_pico:["f<sub>pico</sub>", "Hz", "frecuencia del máximo de ε″ de la relajación"]};
+  d_eps_b:["Δε<sub>2</sub>", "", "intensidad de la segunda relajación (la más rápida)"], tau_b:["τ<sub>2</sub>", "s", "tiempo de la segunda relajación"],
+  alpha_b:["α<sub>2</sub>", "", "ancho de la segunda relajación"], beta_b:["β<sub>2</sub>", "", "asimetría de la segunda relajación"],
+  eps_s:["ε<sub>s</sub>", "", "permitividad estática (ε<sub>∞</sub> + Δε, más Δε<sub>2</sub> si hay dos relajaciones)"], f_pico:["f<sub>pico</sub>", "Hz", "frecuencia del máximo de ε″ de la relajación"],
+  f_pico_b:["f<sub>pico,2</sub>", "Hz", "frecuencia del máximo de ε″ de la segunda relajación"]};
 const DI = {file:null, prev:null, last:null};
 $("dmods").innerHTML = Object.entries(DM).map(([k, n]) =>
-  `<label><input type="checkbox" class="dchk" value="${k}" ${k === "Fraccional2CR" ? "" : "checked"}> ${esc(n)}</label>`).join("");
+  `<label><input type="checkbox" class="dchk" value="${k}" ${["Fraccional2CR", "DobleHN"].includes(k) ? "" : "checked"}> ${esc(n)}</label>`).join("");
 const dmsg = (h, k = "err") => $("dmsg").innerHTML = h ? `<div class="msg ${k}">${h}</div>` : "";
 function dLabels() {
   const m = $("ddom").value === "modulo";
@@ -1409,10 +1416,13 @@ $("drun").onclick = async () => {
   if (!DI.file) return dmsg("Primero carga un archivo.");
   if (!models.length) return dmsg("Elige al menos un modelo.");
   if (!(tol > 0 && tol <= 50)) return dmsg("La incertidumbre de medición debe estar entre 0 y 50 %.");
+  const fmin = $("dfmin").value.trim(), fmax = $("dfmax").value.trim();
+  if ((fmin && !(+fmin >= 0)) || (fmax && !(+fmax > 0)) || (fmin && fmax && +fmin >= +fmax)) return dmsg("La frecuencia mínima debe ser menor que la máxima.");
   const fd = new FormData();
   fd.append("file", DI.file); fd.append("sheet", $("dsheet").value || ""); fd.append("x_col", $("dxc").value); fd.append("y_col", $("dyc").value);
   fd.append("y2_col", $("dy2c").value); fd.append("models", JSON.stringify(models)); fd.append("x_unit", $("dxu").value);
   fd.append("domain", $("ddom").value); fd.append("conduccion", $("dcond").checked ? "1" : "0"); fd.append("tolerancia", String(tol));
+  fd.append("f_min", fmin); fd.append("f_max", fmax);
   $("drun").disabled = true; $("drun").textContent = "Ajustando…"; dmsg("");
   try {
     const r = await fetch("/api/dielectrico", {method:"POST", body:fd}), d = await r.json();
@@ -1426,9 +1436,16 @@ function dShow(d) {
   const [n1, n2] = dNames(d), fg = "#17222d", grid = "#d9e1e7", ok = d.results.filter(r => !r.error), xu = d.x_unit === "Hz" ? "f [Hz]" : "ω [rad/s]";
   const tan = (a, b) => a.map((v, i) => v && b[i] != null ? b[i] / v : null), tr = [];
   const ax = i => i ? {xaxis:"x" + (i + 1), yaxis:"y" + (i + 1)} : {};
-  const dat = {mode:"markers", marker:{size:6, color:"#17222d"}, name:"Datos", legendgroup:"datos"};
-  tr.push({x:d.x, y:d.ys[0], ...dat}, {x:d.x, y:d.ys[1], ...dat, ...ax(1), showlegend:false},
-    {x:d.x, y:tan(d.ys[0], d.ys[1]), ...dat, ...ax(2), showlegend:false}, {x:d.ys[0], y:d.ys[1], ...dat, ...ax(3), showlegend:false});
+  // datos ajustados en negro; fuera del rango elegido, en gris
+  const U = d.usado || d.x.map(() => true);
+  [[true, "Datos", "#17222d"], [false, "Datos fuera del rango", "#b5bfc7"]].forEach(([inR, name, color]) => {
+    const pick = v => v.map((y, i) => U[i] === inR ? y : null);
+    if (!U.some(u => u === inR)) return;
+    const dat = {mode:"markers", marker:{size:6, color}, name, legendgroup:name};
+    const y1 = pick(d.ys[0]), y2 = pick(d.ys[1]);
+    tr.push({x:d.x, y:y1, ...dat}, {x:d.x, y:y2, ...dat, ...ax(1), showlegend:false},
+      {x:d.x, y:tan(y1, y2), ...dat, ...ax(2), showlegend:false}, {x:y1, y:y2, ...dat, ...ax(3), showlegend:false});
+  });
   ok.forEach((r, k) => {
     const c = COLORS[k % COLORS.length], L = {mode:"lines", name:(r.recomendado ? "★ " : "") + r.nombre, legendgroup:r.model, line:{color:c, width:2.4}};
     tr.push({x:r.curve_x, y:r.curve_y[0], ...L}, {x:r.curve_x, y:r.curve_y[1], ...L, ...ax(1), showlegend:false},
@@ -1441,14 +1458,19 @@ function dShow(d) {
     xaxis4:A(n1, false), yaxis4:A(n2, false), paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:10, r:10}}, 620),
     {responsive:true}).then(() => fitLegend("dplot"));
   const rtr = [];
-  ok.forEach((r, k) => (r.resid || []).forEach((rv, i) => rtr.push({x:d.x, y:rv, mode:"lines+markers", name:`${r.nombre} ${i ? n2 : n1}`,
+  ok.forEach((r, k) => (r.resid || []).forEach((rv, i) => rtr.push({x:d.x_fit || d.x, y:rv, mode:"lines+markers", name:`${r.nombre} ${i ? n2 : n1}`,
     line:{color:COLORS[k % COLORS.length], width:1.2, dash:i ? "dash" : "solid"}, marker:{size:4, color:COLORS[k % COLORS.length]}})));
   Plotly.react("dresplot", rtr, {xaxis:A(xu, true), yaxis:{title:"Residuo [%]", color:fg, gridcolor:grid, zeroline:true, zerolinecolor:fg},
     showlegend:false, paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:8, r:10, b:50}}, {responsive:true});
   const R = d.recomendacion;
-  const rec = R ? `<div class="msg info" style="margin:0 0 10px"><b>★ Modelo recomendado: ${esc(ok.find(r => r.model === R.modelo).nombre)}</b> (${R.k} parámetros, RMS ${fmt(R.rms_pct)} %).` +
-    (R.con_parametros_determinados ? "" : " <b>Ningún modelo tiene todos sus parámetros determinados</b>: interpreta los parámetros con cautela.") +
-    `<br><small>Criterio: ${esc(R.criterio)}.</small></div>` : "";
+  const nom = m => (ok.find(r => r.model === m) || {}).nombre || m;
+  const rec = !R ? "" : R.sin_ajuste
+    ? `<div class="msg err" style="margin:0 0 10px"><b>Ningún modelo reproduce los datos dentro de la incertidumbre de medición (${fmt(R.tolerancia_pct)} %)</b>: ` +
+      `el menor RMS es ${fmt(R.rms_min)} % (${esc(nom(R.modelo_rms_min))}). Prueba con un rango de frecuencias más corto, agrega conducción o una segunda relajación, o revisa si la incertidumbre de tu equipo es mayor.` +
+      `<br><small>Criterio: ${esc(R.criterio)}.</small></div>`
+    : `<div class="msg info" style="margin:0 0 10px"><b>★ Modelo recomendado: ${esc(nom(R.modelo))}</b> (${R.k} parámetros, RMS ${fmt(R.rms_pct)} %).` +
+      (R.con_parametros_determinados ? "" : " <b>Ningún modelo tiene todos sus parámetros determinados</b>: interpreta los parámetros con cautela.") +
+      `<br><small>Criterio: ${esc(R.criterio)}.</small></div>`;
   const order = [...d.results].sort((a, b) => (a.error ? 1 : 0) - (b.error ? 1 : 0) || (b.recomendado ? 1 : 0) - (a.recomendado ? 1 : 0) || (a.bic ?? Infinity) - (b.bic ?? Infinity));
   $("dmetrics").innerHTML = rec + `<table><tr><th>Modelo</th><th>k</th><th>ΔBIC</th><th>RMS [%]</th><th>P95 [%]</th><th>R² ${n1}</th><th>R² ${n2}</th><th>Parámetros determinados</th></tr>` +
     order.map(r => r.error ? `<tr><td>${esc(r.nombre)}</td><td colspan="7">${esc(r.error)}</td></tr>` :
@@ -1476,7 +1498,7 @@ $("dpng").onclick = () => { if (DI.last) Plotly.downloadImage("dplot", {format:"
 $("dcsv").onclick = () => {
   const d = DI.last; if (!d) return;
   const ok = d.results.filter(r => !r.error), [n1, n2] = d.domain === "modulo" ? ["M_real", "M_imag"] : ["eps_real", "eps_imag"];
-  const L = [`# SpringPlot - Dieléctrico; archivo: ${d.archivo}; frecuencia en ${d.x_unit}; ${d.domain}`, "modelo,parametro,valor,ic95_inf,ic95_sup,determinado"];
+  const L = [`# SpringPlot - Dieléctrico; archivo: ${d.archivo}; frecuencia en ${d.x_unit}; ${d.domain}; rango ajustado: ${(d.rango || [])[0] ?? "inicio"} a ${(d.rango || [])[1] ?? "fin"}`, "modelo,parametro,valor,ic95_inf,ic95_sup,determinado"];
   ok.forEach(r => [...Object.keys(r.params).map(k => [k, r.incertidumbre[k]]), ...Object.entries(r.derivados || {})].forEach(([k, u]) =>
     L.push([r.nombre, k, u.valor, u.inf ?? "", u.sup ?? "", u.determinado].join(","))));
   L.push("", `modelo,${d.x_unit === "Hz" ? "f_Hz" : "w_rad_s"},${n1},${n2}`);

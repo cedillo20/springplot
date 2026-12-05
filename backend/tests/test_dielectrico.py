@@ -68,6 +68,47 @@ def test_2cr_reproduce_sus_datos():
     assert r["todos"]["rms_pct"] < 0.05
 
 
+def test_dos_relajaciones_recupera_parametros_y_orden():
+    p = {"eps_inf": 2.5, "d_eps": 4.0, "tau": 1e-2, "alpha": 0.8, "beta": 0.6,
+         "d_eps_b": 1.0, "tau_b": 1e-6, "alpha_b": 0.5, "beta_b": 1.0}
+    y1, y2 = D.response("DobleHN", p, W, "permitividad")
+    r = D.fit_model("DobleHN", W, y1, y2)
+    assert r["params"]["tau"] > r["params"]["tau_b"]  # la primera es la más lenta
+    for k, v in p.items():
+        assert r["params"][k] == pytest.approx(v, rel=1e-3)
+    assert "f_pico_b" in r["derivados"]
+
+
+def test_sin_ajuste_no_recomienda_ninguno():
+    p = {"eps_inf": 2.5, "d_eps": 4.0, "tau": 1e-2, "alpha": 0.8, "beta": 0.6,
+         "d_eps_b": 1.0, "tau_b": 1e-6, "alpha_b": 0.5, "beta_b": 1.0}
+    y1, y2 = D.response("DobleHN", p, W, "permitividad")
+    res, rec = D.fit_all(W, y1, y2, ["Debye", "ColeCole"])
+    assert rec["sin_ajuste"] is True and rec["rms_min"] > 1
+    assert not any(r.get("recomendado") for r in res)
+
+
+def test_api_rango_de_frecuencias_y_prn():
+    f = W / (2 * np.pi)
+    y1, y2 = D.response("HavriliakNegami", HN, W, "permitividad")
+    y1[:3] = 9999  # filas de relleno de algunos equipos
+    txt = "frequency\te'\te''\n" + "\n".join(f"{a:.6g}\t{b:.6g}\t{c:.6g}" for a, b, c in zip(f, y1, y2))
+    r = client.post("/api/dielectrico", files={"file": ("d.prn", txt.encode())},
+                    data={"x_col": "frequency", "y_col": "e'", "y2_col": "e''", "models": json.dumps(["HavriliakNegami"]),
+                          "f_min": "0.19", "f_max": "1e5"})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert sum(d["usado"]) == len(d["x_fit"]) == int(((f >= 0.19) & (f <= 1e5)).sum())
+    hn = d["results"][0]
+    assert len(hn["resid"][0]) == len(d["x_fit"])
+    assert hn["params"]["tau"] == pytest.approx(1e-3, rel=1e-3)
+    assert any("rango elegido" in n for n in d["notas"])
+    bad = client.post("/api/dielectrico", files={"file": ("d.prn", txt.encode())},
+                      data={"x_col": "frequency", "y_col": "e'", "y2_col": "e''", "models": json.dumps(["Debye"]),
+                            "f_min": "1e5", "f_max": "10"})
+    assert bad.status_code == 400
+
+
 @pytest.mark.parametrize("p", [{"eps_inf": 2.0, "d_eps": 5.0, "tau": 1e-3}, HN])
 def test_frecuencia_del_pico(p):
     model = "HavriliakNegami" if "alpha" in p else "Debye"

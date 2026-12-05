@@ -237,6 +237,8 @@
   <div class="m d">\omega_{\max}=\frac{1}{\tau}\left[\frac{\sin\left(\frac{\pi\alpha}{2(\beta+1)}\right)}{\sin\left(\frac{\pi\alpha\beta}{2(\beta+1)}\right)}\right]^{1/\alpha}</div>
   <p>El modelo fraccionario de dos elementos (2CR) combina dos elementos de orden fraccionario, cada uno con su tiempo y su orden:</p>
   <div class="m d">\varepsilon^{*}(\omega)=\varepsilon_{\infty}+\Delta\varepsilon-\frac{\Delta\varepsilon}{1+(i\omega\tau_{1})^{-\alpha_{1}}+(i\omega\tau_{2})^{-\alpha_{2}}}</div>
+  <p>Cuando hay dos procesos (por ejemplo, la relajación segmental y otra más rápida), se suman dos funciones de Havriliak-Negami. La primera es la más lenta:</p>
+  <div class="m d">\varepsilon^{*}(\omega)=\varepsilon_{\infty}+\frac{\Delta\varepsilon}{\left[1+(i\omega\tau)^{\alpha}\right]^{\beta}}+\frac{\Delta\varepsilon_{2}}{\left[1+(i\omega\tau_{2})^{\alpha_{2}}\right]^{\beta_{2}}}</div>
   <h3>Conducción</h3>
   <p>Las cargas libres agregan pérdida que crece hacia bajas frecuencias y puede ocultar la relajación. Se modela con un término adicional:</p>
   <div class="m d">\varepsilon^{*}_{c}(\omega)=\frac{\sigma}{\varepsilon_{0}}\,(i\omega)^{-s}</div>
@@ -245,7 +247,8 @@
   <div class="m d">M^{*}(\omega)=\frac{1}{\varepsilon^{*}(\omega)}=M'+i\,M''</div>
   <p>El módulo reduce el peso de la conducción y de la polarización de electrodos, así que la relajación se ve con más claridad. El pico de M″ aparece a una frecuencia mayor que el de ε″. Los parámetros que se reportan son los de ε*; con datos de módulo el modelo se evalúa como 1/ε*.</p>
   <h3>Cómo se ajustan</h3>
-  <p>La parte real y la imaginaria se ajustan juntas, con un solo juego de parámetros y el residuo relativo. Los intervalos de confianza, las métricas y la recomendación del modelo siguen el mismo procedimiento que en viscoelasticidad. Los exponentes que quedan en su límite (por ejemplo, α = 1 en Cole-Cole con datos de Debye) se marcan como no determinados, así que se recomienda el modelo más simple.</p>
+  <p>La parte real y la imaginaria se ajustan juntas, con un solo juego de parámetros y el residuo relativo. Los intervalos de confianza, las métricas y la recomendación del modelo siguen el mismo procedimiento que en viscoelasticidad. Los exponentes que quedan en su límite (por ejemplo, α = 1 en Cole-Cole con datos de Debye) se marcan como no determinados, así que se recomienda el modelo más simple. Si ningún modelo reproduce los datos dentro de la incertidumbre de medición, no se recomienda ninguno.</p>
+  <p>Un espectro medido suele incluir varios procesos y errores del equipo en los extremos. Limitar el rango de frecuencias al proceso de interés, o agregar la conducción o una segunda relajación, cambia el tiempo de relajación que se obtiene; el rango usado debe reportarse junto con los parámetros.</p>
   <p><button class="ghost sm" data-go="die">Ir a «Dieléctrico»</button></p>
 </section>
 
@@ -513,6 +516,8 @@
   <div class="m d">\omega_{\max}=\frac{1}{\tau}\left[\frac{\sin\left(\frac{\pi\alpha}{2(\beta+1)}\right)}{\sin\left(\frac{\pi\alpha\beta}{2(\beta+1)}\right)}\right]^{1/\alpha}</div>
   <p>The two-element fractional model (2CR) combines two fractional-order elements, each with its own time and order:</p>
   <div class="m d">\varepsilon^{*}(\omega)=\varepsilon_{\infty}+\Delta\varepsilon-\frac{\Delta\varepsilon}{1+(i\omega\tau_{1})^{-\alpha_{1}}+(i\omega\tau_{2})^{-\alpha_{2}}}</div>
+  <p>When there are two processes (for example, the segmental relaxation and a faster one), two Havriliak-Negami functions are added. The first is the slower one:</p>
+  <div class="m d">\varepsilon^{*}(\omega)=\varepsilon_{\infty}+\frac{\Delta\varepsilon}{\left[1+(i\omega\tau)^{\alpha}\right]^{\beta}}+\frac{\Delta\varepsilon_{2}}{\left[1+(i\omega\tau_{2})^{\alpha_{2}}\right]^{\beta_{2}}}</div>
   <h3>Conduction</h3>
   <p>Free charges add loss that grows toward low frequencies and can hide the relaxation. It is modeled with an additional term:</p>
   <div class="m d">\varepsilon^{*}_{c}(\omega)=\frac{\sigma}{\varepsilon_{0}}\,(i\omega)^{-s}</div>
@@ -521,7 +526,8 @@
   <div class="m d">M^{*}(\omega)=\frac{1}{\varepsilon^{*}(\omega)}=M'+i\,M''</div>
   <p>The modulus reduces the weight of conduction and electrode polarization, so the relaxation shows more clearly. The M″ peak appears at a higher frequency than the ε″ peak. The reported parameters are those of ε*; with modulus data the model is evaluated as 1/ε*.</p>
   <h3>How they are fitted</h3>
-  <p>The real and imaginary parts are fitted together, with a single set of parameters and the relative residual. The confidence intervals, metrics and model recommendation follow the same procedure as in viscoelasticity. Exponents that end at their bound (for example, α = 1 in Cole-Cole with Debye data) are marked as not determined, so the simpler model is recommended.</p>
+  <p>The real and imaginary parts are fitted together, with a single set of parameters and the relative residual. The confidence intervals, metrics and model recommendation follow the same procedure as in viscoelasticity. Exponents that end at their bound (for example, α = 1 in Cole-Cole with Debye data) are marked as not determined, so the simpler model is recommended. If no model reproduces the data within the measurement uncertainty, none is recommended.</p>
+  <p>A measured spectrum usually includes several processes and instrument errors at the ends. Limiting the frequency range to the process of interest, or adding conduction or a second relaxation, changes the relaxation time obtained; the range used should be reported together with the parameters.</p>
   <p><button class="ghost sm" data-go="die">Go to «Dielectric»</button></p>
 </section>
 

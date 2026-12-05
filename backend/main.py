@@ -74,7 +74,7 @@ def read_raw(upload: UploadFile, raw: bytes, sheet: str = ""):
     except HTTPException:
         raise
     except Exception:
-        raise HTTPException(400, "No pude leer el archivo. Usa .xlsx, .xls o .csv.")
+        raise HTTPException(400, "No pude leer el archivo. Usa .xlsx, .xls, .csv o .txt.")
 
 
 def generic_table(rdf: pd.DataFrame) -> pd.DataFrame:
@@ -709,14 +709,18 @@ def frac_curve(q: FracIn):
 @app.post("/api/dielectrico")
 def dielectric(file: UploadFile = File(...), x_col: str = Form(...), y_col: str = Form(...), y2_col: str = Form(...),
                models: str = Form(...), sheet: str = Form(""), x_unit: str = Form("Hz"), domain: str = Form("permitividad"),
-               conduccion: str = Form("0"), tolerancia: str = Form("1")):
+               conduccion: str = Form("0"), tolerancia: str = Form("1"), f_min: str = Form(""), f_max: str = Form("")):
     if x_unit not in ("Hz", "rad/s") or domain not in ("permitividad", "modulo"):
         raise HTTPException(400, "Unidad o dominio no válidos.")
     try:
         tol = float(tolerancia)
         ms = [m for m in json.loads(models) if m in dielectrico.MODELS]
+        lo = float(f_min) if f_min.strip() else 0.0
+        hi = float(f_max) if f_max.strip() else np.inf
     except ValueError:
         raise HTTPException(400, "Datos del formulario no válidos.")
+    if not lo < hi:
+        raise HTTPException(400, "La frecuencia mínima debe ser menor que la máxima.")
     if not (0 < tol <= 50):
         raise HTTPException(400, "La incertidumbre de medición debe estar entre 0 y 50 %.")
     if not ms:
@@ -734,21 +738,28 @@ def dielectric(file: UploadFile = File(...), x_col: str = Form(...), y_col: str 
     data = data[(data > 0).all(axis=1)].sort_values(x_col)
     if len(data) < n0:
         notas.append(f"Se descartaron {n0 - len(data)} filas con valores no positivos.")
-    if len(data) < 8:
-        raise HTTPException(400, "Quedaron menos de 8 puntos válidos (positivos y numéricos).")
     if len(data) > 2000:
         raise HTTPException(400, "El archivo tiene más de 2000 frecuencias.")
-    x = data[x_col].to_numpy(float)
+    x_all = data[x_col].to_numpy(float)
+    used = (x_all >= lo) & (x_all <= hi)
+    if used.sum() < 8:
+        raise HTTPException(400, "Quedaron menos de 8 puntos válidos (positivos y numéricos) en el rango de frecuencias.")
+    if not used.all():
+        notas.append(f"Se ajustaron {int(used.sum())} de {len(x_all)} frecuencias (rango elegido); las demás se muestran en gris.")
+    x = x_all[used]
     w = 2 * np.pi * x if x_unit == "Hz" else x
-    y1, y2 = data[y_col].to_numpy(float), data[y2_col].to_numpy(float)
+    y1, y2 = data[y_col].to_numpy(float)[used], data[y2_col].to_numpy(float)[used]
     cond = conduccion == "1"
     results, rec = dielectrico.fit_all(w, y1, y2, ms, domain, cond, tol)
-    dielectrico.curves(results, w.min() / 3, w.max() * 3, domain)
+    k = 2 * np.pi if x_unit == "Hz" else 1.0
+    dielectrico.curves(results, x_all.min() * k / 3, x_all.max() * k * 3, domain)
     for r in results:
         if "curve_w" in r:
-            r["curve_x"] = [v / (2 * np.pi) for v in r["curve_w"]] if x_unit == "Hz" else r["curve_w"]
+            r["curve_x"] = [v / k for v in r["curve_w"]]
             del r["curve_w"]
-    return {"x": x.tolist(), "ys": [y1.tolist(), y2.tolist()], "x_unit": x_unit, "domain": domain, "conduccion": cond,
+    return {"x": x_all.tolist(), "ys": [data[y_col].tolist(), data[y2_col].tolist()], "usado": used.tolist(), "x_fit": x.tolist(),
+            "rango": [lo if lo > 0 else None, hi if np.isfinite(hi) else None],
+            "x_unit": x_unit, "domain": domain, "conduccion": cond,
             "results": results, "recomendacion": rec, "notas": notas,
             "alcance": "La medición de ε′, ε″ y tan δ la cubre ASTM D150. El ajuste de modelos no está normado por ASTM."}
 
