@@ -15,6 +15,7 @@ from typing import Dict, List
 import tensile as tensile_d638
 import hiperelastico
 import modelos_doctor
+import dielectrico
 from engine import IMPORT_ERROR, PYRHEO, available_models, fit_settings, model_eval, predict_response, recommend, run_fit
 
 MAX_BYTES = 10 * 1024 * 1024
@@ -702,6 +703,54 @@ def frac_curve(q: FracIn):
         der = {}  # tau_epsilon se va al infinito con alpha muy pequeña
     der = {k: float(v) for k, v in der.items() if np.isfinite(v)}
     return {"x": x.tolist(), "ys": [[float(v) if np.isfinite(v) and v > 0 else None for v in c] for c in ys], "derivados": der}
+
+
+# Pestaña «Dieléctrico»
+@app.post("/api/dielectrico")
+def dielectric(file: UploadFile = File(...), x_col: str = Form(...), y_col: str = Form(...), y2_col: str = Form(...),
+               models: str = Form(...), sheet: str = Form(""), x_unit: str = Form("Hz"), domain: str = Form("permitividad"),
+               conduccion: str = Form("0"), tolerancia: str = Form("1")):
+    if x_unit not in ("Hz", "rad/s") or domain not in ("permitividad", "modulo"):
+        raise HTTPException(400, "Unidad o dominio no válidos.")
+    try:
+        tol = float(tolerancia)
+        ms = [m for m in json.loads(models) if m in dielectrico.MODELS]
+    except ValueError:
+        raise HTTPException(400, "Datos del formulario no válidos.")
+    if not (0 < tol <= 50):
+        raise HTTPException(400, "La incertidumbre de medición debe estar entre 0 y 50 %.")
+    if not ms:
+        raise HTTPException(400, "Elige al menos un modelo.")
+    df = load_table(file, file.file.read(), sheet, "")["df"]
+    try:
+        data = df[[x_col, y_col, y2_col]].apply(pd.to_numeric, errors="coerce").dropna()
+    except KeyError:
+        raise HTTPException(400, "Alguna columna elegida no existe en el archivo.")
+    notas = []
+    if len(data) and (data[y2_col] < 0).mean() > 0.5:
+        data[y2_col] = -data[y2_col]  # parte imaginaria con signo negativo (ε* = ε′ − iε″)
+        notas.append("La parte imaginaria venía con signo negativo; se usó su valor absoluto (convención ε* = ε′ − iε″).")
+    n0 = len(data)
+    data = data[(data > 0).all(axis=1)].sort_values(x_col)
+    if len(data) < n0:
+        notas.append(f"Se descartaron {n0 - len(data)} filas con valores no positivos.")
+    if len(data) < 8:
+        raise HTTPException(400, "Quedaron menos de 8 puntos válidos (positivos y numéricos).")
+    if len(data) > 2000:
+        raise HTTPException(400, "El archivo tiene más de 2000 frecuencias.")
+    x = data[x_col].to_numpy(float)
+    w = 2 * np.pi * x if x_unit == "Hz" else x
+    y1, y2 = data[y_col].to_numpy(float), data[y2_col].to_numpy(float)
+    cond = conduccion == "1"
+    results, rec = dielectrico.fit_all(w, y1, y2, ms, domain, cond, tol)
+    dielectrico.curves(results, w.min() / 3, w.max() * 3, domain)
+    for r in results:
+        if "curve_w" in r:
+            r["curve_x"] = [v / (2 * np.pi) for v in r["curve_w"]] if x_unit == "Hz" else r["curve_w"]
+            del r["curve_w"]
+    return {"x": x.tolist(), "ys": [y1.tolist(), y2.tolist()], "x_unit": x_unit, "domain": domain, "conduccion": cond,
+            "results": results, "recomendacion": rec, "notas": notas,
+            "alcance": "La medición de ε′, ε″ y tan δ la cubre ASTM D150. El ajuste de modelos no está normado por ASTM."}
 
 
 @app.get("/")

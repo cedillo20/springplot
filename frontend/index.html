@@ -143,11 +143,11 @@ small{color:var(--mute)}
         <p>Ajuste y predicción de modelos viscoelásticos fraccionarios a partir de tus ensayos.</p>
       </div>
       <div class="chips">
-        <span class="chip">Creep · Relajación · SAOS · Tensión</span>
+        <span class="chip">Creep · Relajación · SAOS · Tensión · Dieléctrico</span>
         <a class="chip" href="https://github.com/mirandi1/pyRheo" target="_blank" rel="noopener">Basado en pyRheo ↗</a>
       </div>
     </div>
-    <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabpred">Predicción</button><button id="tabfrac">Orden fraccionario</button><button id="tab3d">Gráficas 3D</button><button id="tabteo">Teoría</button></div>
+    <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabdie">Dieléctrico</button><button id="tabpred">Predicción</button><button id="tabfrac">Orden fraccionario</button><button id="tab3d">Gráficas 3D</button><button id="tabteo">Teoría</button></div>
   </div>
 </header>
 <main id="vfit">
@@ -229,6 +229,51 @@ small{color:var(--mute)}
       <div id="hyper"></div>
       <h2 style="margin-top:22px" id="ph">Parámetros</h2>
       <div class="scroll" id="params"></div>
+    </section>
+  </div>
+</main>
+
+<main id="vdie" hidden>
+  <section>
+    <h2>Espectroscopía dieléctrica</h2>
+    <small>Ajusta modelos de relajación dieléctrica a la parte real e imaginaria de la permitividad (o del módulo eléctrico) medidas en función de la frecuencia.</small>
+    <div class="drop" id="ddrop" tabindex="0" role="button" style="margin-top:12px">Arrastra un .csv o .xlsx, o haz clic para elegir</div>
+    <input type="file" id="dfile" accept=".xlsx,.xls,.csv" hidden>
+    <small id="dfname"></small>
+    <div id="dshw" hidden><label for="dsheet">Hoja con los datos</label><select id="dsheet"></select></div>
+    <label for="dxc">Columna de frecuencia</label><select id="dxc"></select>
+    <label for="dyc" id="dyl">Columna ε′ (parte real)</label><select id="dyc"></select>
+    <label for="dy2c" id="dy2l">Columna ε″ (parte imaginaria)</label><select id="dy2c"></select>
+    <div class="g2">
+      <div><label for="dxu">Frecuencia en</label><select id="dxu"><option value="Hz">Hz</option><option value="rad/s">rad/s</option></select></div>
+      <div><label for="ddom">Los datos son</label><select id="ddom"><option value="permitividad">Permitividad ε′, ε″</option><option value="modulo">Módulo eléctrico M′, M″</option></select></div>
+    </div>
+    <label>Modelos</label>
+    <div class="models" id="dmods"></div>
+    <label style="display:flex;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="dcond"> Agregar conducción: σ/(ε₀)·(iω)<sup>−s</sup></label>
+    <small>Para datos con pérdida que crece hacia bajas frecuencias. Con s = 1 es conducción de corriente directa.</small>
+    <details class="fold"><summary>Ajustes avanzados</summary>
+      <label for="dtol">Incertidumbre de medición [%]</label><input type="number" id="dtol" value="1" min="0.01" max="50" step="any">
+      <small>Error relativo que tu equipo no puede resolver. Se recomienda el modelo más simple cuyo error RMS no la supera. Usa el de tu equipo si lo conoces y declárala en tu reporte.</small>
+    </details>
+    <div class="row"><button id="drun" disabled>Ajustar</button></div>
+    <div id="dmsg"></div>
+  </section>
+  <div class="stack">
+    <section id="dprev" hidden><h2>Vista previa</h2><div class="scroll" id="dprevt"></div></section>
+    <section id="dres" hidden>
+      <div class="hrow">
+        <h2>Curvas</h2>
+        <div class="dl"><span>Descargar:</span><button class="ghost sm" id="dpng">PNG</button><button class="ghost sm" id="dcsv">CSV</button></div>
+      </div>
+      <div id="dplot" style="height:640px"></div>
+      <small><b>Residuos relativos:</b> (dato − modelo) / dato en cada frecuencia; línea continua la parte real y discontinua la imaginaria.</small>
+      <div id="dresplot" style="height:240px"></div>
+      <h2 style="margin-top:22px">Comparación de modelos</h2>
+      <div class="scroll" id="dmetrics"></div>
+      <h2 style="margin-top:22px">Parámetros</h2>
+      <div id="dparams" class="pcards"></div>
+      <small id="dnote"></small>
     </section>
   </div>
 </main>
@@ -347,7 +392,8 @@ small{color:var(--mute)}
   <div class="in">
     <p><strong>SpringPlot</strong> ·Página creada por <strong>Evaristo Cedillo Balandrán</strong> · Ingeniería de Materiales, FIME-UANL</p>
     <p>Basada en <a href="https://github.com/mirandi1/pyRheo" target="_blank" rel="noopener">pyRheo</a>, paquete de código abierto de Isaac Y. Miranda-Valdez, Aaro Niinistö, Tero Mäkinen, Juha Lejon, Juha Koivisto y Mikko J. Alava (Aalto University). Referencia: Miranda-Valdez et al., <em>Digital Discovery</em> 2025, 4, 1075–1082, <a href="https://doi.org/10.1039/d5dd00021a" target="_blank" rel="noopener">doi:10.1039/d5dd00021a</a>.</p>
-    <p>Proyecto independiente con fines académicos, sin afiliación con los autores de pyRheo.</p>
+    <p>Modelos dieléctricos basados en <a href="https://github.com/FYanhira/pyDielectriX" target="_blank" rel="noopener">pyDielectriX</a>, paquete de código abierto de Flor Y. Rentería-Baltiérrez, Jesús G. Puente-Córdova (Universidad Autónoma de Nuevo León) e Isaac Y. Miranda-Valdez (Aalto University). Referencia: Rentería-Baltiérrez et al., <em>Engineering with Computers</em> 2026, 42(3), 100, <a href="https://doi.org/10.1007/s00366-026-02338-w" target="_blank" rel="noopener">doi:10.1007/s00366-026-02338-w</a>.</p>
+    <p>Proyecto independiente con fines académicos, sin afiliación con los autores de pyRheo ni de pyDielectriX.</p>
   </div>
 </footer>
 
@@ -1195,8 +1241,8 @@ $("pyc").onclick = () => {
 // Pestañas
 function tab(which) {
   const data = which === "fit" || which === "ten";
-  $("vfit").hidden = !data; $("vpred").hidden = which !== "pred"; $("vfrac").hidden = which !== "frac"; $("v3d").hidden = which !== "3d"; $("vteo").hidden = which !== "teo";
-  ["fit", "ten", "pred", "frac", "3d", "teo"].forEach(k => $("tab" + k).classList.toggle("on", k === which));
+  $("vfit").hidden = !data; $("vdie").hidden = which !== "die"; $("vpred").hidden = which !== "pred"; $("vfrac").hidden = which !== "frac"; $("v3d").hidden = which !== "3d"; $("vteo").hidden = which !== "teo";
+  ["fit", "ten", "die", "pred", "frac", "3d", "teo"].forEach(k => $("tab" + k).classList.toggle("on", k === which));
   if (data && which !== mode) { saveMode(); mode = which; applyModeUI(); restoreMode(); }
   if (which === "pred") predSetup();
   if (which === "frac") fracSetup();
@@ -1301,7 +1347,142 @@ $("pred").onclick = async () => {
   } catch (e) { perr(e.message); }
   $("pred").disabled = false;
 };
-["fit", "ten", "pred", "frac", "3d", "teo"].forEach(k => $("tab" + k).onclick = () => tab(k));
+["fit", "ten", "die", "pred", "frac", "3d", "teo"].forEach(k => $("tab" + k).onclick = () => tab(k));
+
+// Pestaña «Dieléctrico»
+const DM = {Debye:"Debye", ColeCole:"Cole-Cole", ColeDavidson:"Cole-Davidson", HavriliakNegami:"Havriliak-Negami",
+  Fraccional2CR:"Fraccionario de dos elementos (2CR)"};
+const DEQ = {
+  Debye: String.raw`\varepsilon_{\infty}+\frac{\Delta\varepsilon}{1+i\omega\tau}`,
+  ColeCole: String.raw`\varepsilon_{\infty}+\frac{\Delta\varepsilon}{1+(i\omega\tau)^{\alpha}}`,
+  ColeDavidson: String.raw`\varepsilon_{\infty}+\frac{\Delta\varepsilon}{(1+i\omega\tau)^{\beta}}`,
+  HavriliakNegami: String.raw`\varepsilon_{\infty}+\frac{\Delta\varepsilon}{\left[1+(i\omega\tau)^{\alpha}\right]^{\beta}}`,
+  Fraccional2CR: String.raw`\varepsilon_{\infty}+\Delta\varepsilon-\frac{\Delta\varepsilon}{1+(i\omega\tau_{1})^{-\alpha_{1}}+(i\omega\tau_{2})^{-\alpha_{2}}}`};
+const DSYM = {eps_inf:["ε<sub>∞</sub>", "", "permitividad a alta frecuencia"], d_eps:["Δε", "", "intensidad de la relajación (ε<sub>s</sub> − ε<sub>∞</sub>)"],
+  tau:["τ", "s", "tiempo de relajación"], alpha:["α", "", "ancho de la relajación (1 = Debye)"], beta:["β", "", "asimetría de la relajación (1 = simétrica)"],
+  tau1:["τ<sub>1</sub>", "s", "tiempo del primer elemento"], a1:["α<sub>1</sub>", "", "orden del primer elemento"],
+  tau2:["τ<sub>2</sub>", "s", "tiempo del segundo elemento"], a2:["α<sub>2</sub>", "", "orden del segundo elemento"],
+  sigma:["σ", "S/m", "conductividad (a ω = 1 rad/s; con s = 1, de corriente directa)"], s:["s", "", "exponente de la conducción"],
+  eps_s:["ε<sub>s</sub>", "", "permitividad estática (ε<sub>∞</sub> + Δε)"], f_pico:["f<sub>pico</sub>", "Hz", "frecuencia del máximo de ε″ de la relajación"]};
+const DI = {file:null, prev:null, last:null};
+$("dmods").innerHTML = Object.entries(DM).map(([k, n]) =>
+  `<label><input type="checkbox" class="dchk" value="${k}" ${k === "Fraccional2CR" ? "" : "checked"}> ${esc(n)}</label>`).join("");
+const dmsg = (h, k = "err") => $("dmsg").innerHTML = h ? `<div class="msg ${k}">${h}</div>` : "";
+function dLabels() {
+  const m = $("ddom").value === "modulo";
+  $("dyl").textContent = m ? "Columna M′ (parte real)" : "Columna ε′ (parte real)";
+  $("dy2l").textContent = m ? "Columna M″ (parte imaginaria)" : "Columna ε″ (parte imaginaria)";
+}
+$("ddom").onchange = dLabels;
+async function dLoad(f, sheet) {
+  DI.file = f; $("dfname").textContent = f.name; dmsg(""); $("drun").disabled = true;
+  const fd = new FormData(); fd.append("file", f); if (sheet) fd.append("sheet", sheet);
+  try {
+    const r = await fetch("/api/preview", {method:"POST", body:fd}), d = await r.json();
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "No se pudo leer el archivo.");
+    DI.prev = d;
+    $("dsheet").innerHTML = (d.sheets || []).map(s => `<option ${s === d.sheet ? "selected" : ""}>${esc(s)}</option>`).join("");
+    $("dshw").hidden = !d.sheets || d.sheets.length < 2;
+    const opts = d.columns.map(c => `<option>${esc(c)}</option>`).join("");
+    for (const id of ["dxc", "dyc", "dy2c"]) $(id).innerHTML = opts;
+    // columnas por nombre: frecuencia, real, imaginaria
+    const pick = (id, re, i) => { const c = d.columns.find(c => re.test(String(c).toLowerCase())); $(id).value = c ?? d.columns[Math.min(i, d.columns.length - 1)]; };
+    pick("dxc", /freq|frec|^f\b|hz|omega|ω/, 0); pick("dyc", /real|'|′|prime|eps1|^e1/, 1); pick("dy2c", /imag|''|″|loss|p[ée]rd|eps2|^e2/, 2);
+    if (/rad/.test(String($("dxc").value).toLowerCase())) $("dxu").value = "rad/s";
+    if (/^m|modul/.test(String($("dyc").value).toLowerCase())) { $("ddom").value = "modulo"; dLabels(); }
+    $("dprev").hidden = false;
+    $("dprevt").innerHTML = `<table><tr>${d.columns.map(c => `<th>${esc(c)}</th>`).join("")}</tr>` +
+      d.head.map(r => `<tr>${r.map(v => `<td>${v === null ? "" : esc(v)}</td>`).join("")}</tr>`).join("") + `</table><small>${d.rows} filas de datos</small>`;
+    $("drun").disabled = false;
+  } catch (e) { dmsg(esc(e.message)); }
+}
+$("ddrop").onclick = () => $("dfile").click();
+$("ddrop").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("dfile").click(); } };
+$("dfile").onchange = () => { if ($("dfile").files[0]) dLoad($("dfile").files[0]); };
+["dragover", "dragleave", "drop"].forEach(ev => $("ddrop").addEventListener(ev, e => {
+  e.preventDefault(); $("ddrop").classList.toggle("on", ev === "dragover");
+  if (ev === "drop" && e.dataTransfer.files[0]) dLoad(e.dataTransfer.files[0]);
+}));
+$("dsheet").onchange = () => dLoad(DI.file, $("dsheet").value);
+$("drun").onclick = async () => {
+  const models = [...document.querySelectorAll("#dmods .dchk:checked")].map(i => i.value), tol = parseFloat($("dtol").value);
+  if (!DI.file) return dmsg("Primero carga un archivo.");
+  if (!models.length) return dmsg("Elige al menos un modelo.");
+  if (!(tol > 0 && tol <= 50)) return dmsg("La incertidumbre de medición debe estar entre 0 y 50 %.");
+  const fd = new FormData();
+  fd.append("file", DI.file); fd.append("sheet", $("dsheet").value || ""); fd.append("x_col", $("dxc").value); fd.append("y_col", $("dyc").value);
+  fd.append("y2_col", $("dy2c").value); fd.append("models", JSON.stringify(models)); fd.append("x_unit", $("dxu").value);
+  fd.append("domain", $("ddom").value); fd.append("conduccion", $("dcond").checked ? "1" : "0"); fd.append("tolerancia", String(tol));
+  $("drun").disabled = true; $("drun").textContent = "Ajustando…"; dmsg("");
+  try {
+    const r = await fetch("/api/dielectrico", {method:"POST", body:fd}), d = await r.json();
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Error en el ajuste.");
+    DI.last = {...d, archivo:DI.file.name}; dShow(DI.last);
+  } catch (e) { dmsg(esc(e.message)); }
+  $("drun").disabled = false; $("drun").textContent = "Ajustar";
+};
+const dNames = d => d.domain === "modulo" ? ["M′", "M″"] : ["ε′", "ε″"];
+function dShow(d) {
+  const [n1, n2] = dNames(d), fg = "#17222d", grid = "#d9e1e7", ok = d.results.filter(r => !r.error), xu = d.x_unit === "Hz" ? "f [Hz]" : "ω [rad/s]";
+  const tan = (a, b) => a.map((v, i) => v && b[i] != null ? b[i] / v : null), tr = [];
+  const ax = i => i ? {xaxis:"x" + (i + 1), yaxis:"y" + (i + 1)} : {};
+  const dat = {mode:"markers", marker:{size:6, color:"#17222d"}, name:"Datos", legendgroup:"datos"};
+  tr.push({x:d.x, y:d.ys[0], ...dat}, {x:d.x, y:d.ys[1], ...dat, ...ax(1), showlegend:false},
+    {x:d.x, y:tan(d.ys[0], d.ys[1]), ...dat, ...ax(2), showlegend:false}, {x:d.ys[0], y:d.ys[1], ...dat, ...ax(3), showlegend:false});
+  ok.forEach((r, k) => {
+    const c = COLORS[k % COLORS.length], L = {mode:"lines", name:(r.recomendado ? "★ " : "") + r.nombre, legendgroup:r.model, line:{color:c, width:2.4}};
+    tr.push({x:r.curve_x, y:r.curve_y[0], ...L}, {x:r.curve_x, y:r.curve_y[1], ...L, ...ax(1), showlegend:false},
+      {x:r.curve_x, y:tan(r.curve_y[0], r.curve_y[1]), ...L, ...ax(2), showlegend:false}, {x:r.curve_y[0], y:r.curve_y[1], ...L, ...ax(3), showlegend:false});
+  });
+  const A = (t, log) => ({title:t, type:log ? "log" : "linear", color:fg, gridcolor:grid});
+  $("dres").hidden = false;
+  Plotly.react("dplot", tr, withLegend("dplot", tr, {grid:{rows:2, columns:2, pattern:"independent"},
+    xaxis:A(xu, true), yaxis:A(n1, false), xaxis2:A(xu, true), yaxis2:A(n2, true), xaxis3:A(xu, true), yaxis3:A(`tan δ = ${n2}/${n1}`, true),
+    xaxis4:A(n1, false), yaxis4:A(n2, false), paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:10, r:10}}, 620),
+    {responsive:true}).then(() => fitLegend("dplot"));
+  const rtr = [];
+  ok.forEach((r, k) => (r.resid || []).forEach((rv, i) => rtr.push({x:d.x, y:rv, mode:"lines+markers", name:`${r.nombre} ${i ? n2 : n1}`,
+    line:{color:COLORS[k % COLORS.length], width:1.2, dash:i ? "dash" : "solid"}, marker:{size:4, color:COLORS[k % COLORS.length]}})));
+  Plotly.react("dresplot", rtr, {xaxis:A(xu, true), yaxis:{title:"Residuo [%]", color:fg, gridcolor:grid, zeroline:true, zerolinecolor:fg},
+    showlegend:false, paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:8, r:10, b:50}}, {responsive:true});
+  const R = d.recomendacion;
+  const rec = R ? `<div class="msg info" style="margin:0 0 10px"><b>★ Modelo recomendado: ${esc(ok.find(r => r.model === R.modelo).nombre)}</b> (${R.k} parámetros, RMS ${fmt(R.rms_pct)} %).` +
+    (R.con_parametros_determinados ? "" : " <b>Ningún modelo tiene todos sus parámetros determinados</b>: interpreta los parámetros con cautela.") +
+    `<br><small>Criterio: ${esc(R.criterio)}.</small></div>` : "";
+  const order = [...d.results].sort((a, b) => (a.error ? 1 : 0) - (b.error ? 1 : 0) || (b.recomendado ? 1 : 0) - (a.recomendado ? 1 : 0) || (a.bic ?? Infinity) - (b.bic ?? Infinity));
+  $("dmetrics").innerHTML = rec + `<table><tr><th>Modelo</th><th>k</th><th>ΔBIC</th><th>RMS [%]</th><th>P95 [%]</th><th>R² ${n1}</th><th>R² ${n2}</th><th>Parámetros determinados</th></tr>` +
+    order.map(r => r.error ? `<tr><td>${esc(r.nombre)}</td><td colspan="7">${esc(r.error)}</td></tr>` :
+      `<tr><td>${r.recomendado ? "★ " : ""}${esc(r.nombre)}</td><td>${r.k}</td><td>${fmt(r.delta_bic)}</td><td>${fmt(r.todos.rms_pct)}</td><td>${fmt(r.todos.p95_pct)}</td>` +
+      `<td>${r2f(r.r2_real)}</td><td>${r2f(r.r2_imag)}</td><td>${r.todos_determinados ? "sí" : "no"}</td></tr>`).join("") + `</table>`;
+  const ci = u => u && u.inf != null && u.sup != null ? `${fmt(u.inf)} – ${fmt(u.sup)}` : "no determinado";
+  const row = (k, u, der) => `<tr class="${der ? "der" : ""}"><td>${(DSYM[k] || [esc(k)])[0]}</td><td>${fmt(u.valor)}</td><td>${ci(u)}${u.determinado ? "" : " ⚠"}</td>` +
+    `<td>${(DSYM[k] || [])[1] || "—"}</td><td>${(DSYM[k] || [, , ""])[2]}${der ? " (derivado)" : ""}</td></tr>`;
+  const lhs = d.domain === "modulo" ? String.raw`M^{*}=\frac{1}{\varepsilon^{*}},\quad \varepsilon^{*}` : String.raw`\varepsilon^{*}`;
+  $("dparams").innerHTML = ok.sort((a, b) => (b.recomendado ? 1 : 0) - (a.recomendado ? 1 : 0) || a.bic - b.bic).map(r => {
+    const c = COLORS[d.results.filter(x => !x.error).indexOf(r) % COLORS.length];
+    const eq = DEQ[r.base] + (r.conduccion ? String.raw`+\frac{\sigma}{\varepsilon_{0}}(i\omega)^{-s}` : "");
+    // símbolos sin <sub>, para que el aviso quede en un solo texto (traducible)
+    const sym = k => (DSYM[k] || [k])[0].replace(/<\/?sub>/g, "");
+    const alt = (r.correlacion && r.correlacion.altas || []).map(([a, b, v]) => `${sym(a)}–${sym(b)} (ρ = ${fmt(v)})`);
+    return `<div class="pcard" style="--c:${c}"><h3>${r.recomendado ? "★ " : ""}${esc(r.nombre)} <small>RMS ${fmt(r.todos.rms_pct)} % · BIC ${fmt(r.bic)}</small></h3>` +
+      `<div class="eq">${tex(`${lhs}=${eq}`)}</div><table><tr><th>Parámetro</th><th>Valor</th><th>IC 95 %</th><th>Unidad</th><th>Significado</th></tr>` +
+      Object.keys(r.params).map(k => row(k, r.incertidumbre[k], false)).join("") +
+      Object.entries(r.derivados || {}).map(([k, u]) => row(k, u, true)).join("") + `</table>` +
+      (alt.length ? `<small>Correlación alta entre ${alt.join(", ")}: los datos no separan bien esos parámetros.</small>` : "") + `</div>`;
+  }).join("");
+  $("dnote").textContent = [...d.notas, "⚠ = parámetro no determinado por los datos (IC 95 % mayor que un factor de 2, o semiancho mayor que 0.1 en exponentes).", d.alcance].join(" ");
+}
+$("dpng").onclick = () => { if (DI.last) Plotly.downloadImage("dplot", {format:"png", width:1400, height:1000, filename:"springplot_dielectrico"}); };
+$("dcsv").onclick = () => {
+  const d = DI.last; if (!d) return;
+  const ok = d.results.filter(r => !r.error), [n1, n2] = d.domain === "modulo" ? ["M_real", "M_imag"] : ["eps_real", "eps_imag"];
+  const L = [`# SpringPlot - Dieléctrico; archivo: ${d.archivo}; frecuencia en ${d.x_unit}; ${d.domain}`, "modelo,parametro,valor,ic95_inf,ic95_sup,determinado"];
+  ok.forEach(r => [...Object.keys(r.params).map(k => [k, r.incertidumbre[k]]), ...Object.entries(r.derivados || {})].forEach(([k, u]) =>
+    L.push([r.nombre, k, u.valor, u.inf ?? "", u.sup ?? "", u.determinado].join(","))));
+  L.push("", `modelo,${d.x_unit === "Hz" ? "f_Hz" : "w_rad_s"},${n1},${n2}`);
+  ok.forEach(r => r.curve_x.forEach((x, i) => L.push([r.nombre, x, r.curve_y[0][i] ?? "", r.curve_y[1][i] ?? ""].join(","))));
+  save(L.join("\n") + "\n", "springplot_dielectrico.csv", "text/csv");
+};
 applyModeUI();
 
 // Pestaña «Orden fraccionario»: curva del modelo con E, τ y α dados

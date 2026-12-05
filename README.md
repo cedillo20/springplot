@@ -8,10 +8,11 @@ En línea: https://springplot.up.railway.app
 
 - **Ajuste de datos**: ajusta modelos de pyRheo a creep, relajación, SAOS o flujo estacionario. Muestra parámetros, intervalos de confianza, R², residuos y el modelo recomendado. Los parámetros se dan también en notación E, τ, α (springpot, FMM, KVF, ZFM).
 - **Tensión**: análisis ASTM D638-14 (módulo, cero corregido, resistencia, cedencia y ruptura) y ajuste Neo-Hookeano y Mooney-Rivlin. El ajuste hiperelástico no está normado por ASTM.
+- **Dieléctrico**: ajuste de Debye, Cole-Cole, Cole-Davidson, Havriliak-Negami y el fraccionario de dos elementos (2CR), con término de conducción opcional, a ε′ y ε″ (o M′ y M″) en función de la frecuencia. La parte real y la imaginaria se ajustan juntas. Los modelos se basan en pyDielectriX; la medición la cubre ASTM D150 y el ajuste no está normado.
 - **Predicción**: evalúa un modelo ajustado en otra respuesta (creep, relajación o SAOS).
 - **Orden fraccionario**: curva de springpot, FMM, KVF o ZFM (relajación, creep u oscilación) con E y τ fijos y α de 0 a 1 en un deslizador o escrito (lo que quede fuera se ajusta a 0 o a 1). Se pueden fijar curvas para compararlas y cargar los parámetros del último ajuste.
 - **Gráficas 3D**: superficies de E′, E″ y tan δ del springpot, FMM, KVF o ZFM en función de ω y de α.
-- **Teoría**: viscoelasticidad lineal, springpot y función de Mittag-Leffler, cada modelo, cada ensayo, cómo se ajustan y recomiendan los modelos, cómo funciona la predicción y referencias. El contenido está en `frontend/teoria.html`, en español y en inglés.
+- **Teoría**: viscoelasticidad lineal, springpot y función de Mittag-Leffler, cada modelo, cada ensayo, relajación dieléctrica, cómo se ajustan y recomiendan los modelos, cómo funciona la predicción y referencias. El contenido está en `frontend/teoria.html`, en español y en inglés.
 
 El botón ES/EN de arriba a la derecha cambia la página a inglés y se recuerda en el navegador. Las descargas (CSV, JSON, Python) quedan en español.
 
@@ -23,6 +24,7 @@ El botón ES/EN de arriba a la derecha cambia la página a inglés y se recuerda
   - Fila 1: muestras (M1, M2, …); fila 2: nombres de columna; fila 3: unidades; desde la fila 4: datos.
   - Se detecta el tipo de ensayo y, en creep y relajación, se corrige la rampa de carga.
 - **Otro formato**: una fila de encabezados y luego los datos; las columnas se eligen en la página.
+- **Dieléctrico**: columnas de frecuencia (Hz o rad/s), parte real y parte imaginaria; el formato de pyDielectriX (`frequency`, `real`, `imag`) se reconoce solo.
 
 ## Correr en local
 
@@ -50,6 +52,7 @@ Si pyRheo no se puede importar, la página usa un respaldo con SciPy (Maxwell y 
 - `backend/varpro.py`: ajuste por proyección de variables (NNLS para los coeficientes, Nelder-Mead para α y τ).
 - `backend/modelos_doctor.py`: conversión de los parámetros de pyRheo a la notación E, τ, α.
 - `backend/tensile.py`: análisis ASTM D638-14.
+- `backend/dielectrico.py`: modelos de relajación dieléctrica y su ajuste.
 - `backend/hiperelastico.py`: ajuste Neo-Hookeano y Mooney-Rivlin.
 - `backend/tests/`: pruebas con pytest.
 - `frontend/index.html`: interfaz (Plotly y KaTeX).
@@ -67,6 +70,7 @@ Si pyRheo no se puede importar, la página usa un respaldo con SciPy (Maxwell y 
 | POST | `/api/predict` | Evaluación de un modelo ajustado en otra respuesta |
 | POST | `/api/alpha` | Curva de un modelo ajustado con otro α |
 | POST | `/api/fraccionario` | Curva de springpot, FMM, KVF o ZFM con E, τ y α dados |
+| POST | `/api/dielectrico` | Ajuste de modelos dieléctricos a ε′ y ε″ (o M′ y M″) |
 
 ## Despliegue
 

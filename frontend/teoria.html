@@ -219,6 +219,36 @@
   <p><button class="ghost sm" data-go="frac">Ir a «Orden fraccionario»</button> <button class="ghost sm" data-go="3d">Ir a «Gráficas 3D»</button></p>
 </section>
 
+<section id="es-dielectrico">
+  <h2>Relajación dieléctrica</h2>
+  <p>Bajo un campo eléctrico alterno, un material se polariza. La respuesta se describe con la permitividad compleja:</p>
+  <div class="m d">\varepsilon^{*}(\omega)=\varepsilon'(\omega)-i\,\varepsilon''(\omega)\qquad \tan\delta=\frac{\varepsilon''}{\varepsilon'}</div>
+  <p>ε′ mide la energía que se almacena al polarizarse el material y ε″ la que se disipa. A frecuencias bajas los dipolos siguen al campo y ε′ vale ε<sub>s</sub> (permitividad estática); a frecuencias altas ya no alcanzan a orientarse y ε′ baja a ε<sub>∞</sub>. En la transición, ε″ tiene un pico cerca de ω ≈ 1/τ, con τ el tiempo de relajación y Δε = ε<sub>s</sub> − ε<sub>∞</sub> la intensidad de la relajación.</p>
+  <h3>Modelos</h3>
+  <div class="m d">\varepsilon^{*}(\omega)=\varepsilon_{\infty}+\frac{\Delta\varepsilon}{\left[1+(i\omega\tau)^{\alpha}\right]^{\beta}}\qquad 0&lt;\alpha,\beta\le 1</div>
+  <div class="scroll"><table>
+    <tr><th>Modelo</th><th>Exponentes</th><th>Forma del pico de ε″</th></tr>
+    <tr><td>Debye</td><td>α = β = 1</td><td>un solo tiempo de relajación; pico simétrico y angosto</td></tr>
+    <tr><td>Cole-Cole</td><td>β = 1</td><td>ensanchado de forma simétrica</td></tr>
+    <tr><td>Cole-Davidson</td><td>α = 1</td><td>asimétrico, más extendido hacia altas frecuencias</td></tr>
+    <tr><td>Havriliak-Negami</td><td>α y β libres</td><td>ancho y asimetría a la vez</td></tr>
+  </table></div>
+  <p>Debye es el equivalente dieléctrico del modelo de Maxwell: una sola exponencial en el tiempo. Los exponentes α y β reparten la relajación en una distribución de tiempos, como el orden fraccionario de un springpot. El máximo de ε″ está en</p>
+  <div class="m d">\omega_{\max}=\frac{1}{\tau}\left[\frac{\sin\left(\frac{\pi\alpha}{2(\beta+1)}\right)}{\sin\left(\frac{\pi\alpha\beta}{2(\beta+1)}\right)}\right]^{1/\alpha}</div>
+  <p>El modelo fraccionario de dos elementos (2CR) combina dos elementos de orden fraccionario, cada uno con su tiempo y su orden:</p>
+  <div class="m d">\varepsilon^{*}(\omega)=\varepsilon_{\infty}+\Delta\varepsilon-\frac{\Delta\varepsilon}{1+(i\omega\tau_{1})^{-\alpha_{1}}+(i\omega\tau_{2})^{-\alpha_{2}}}</div>
+  <h3>Conducción</h3>
+  <p>Las cargas libres agregan pérdida que crece hacia bajas frecuencias y puede ocultar la relajación. Se modela con un término adicional:</p>
+  <div class="m d">\varepsilon^{*}_{c}(\omega)=\frac{\sigma}{\varepsilon_{0}}\,(i\omega)^{-s}</div>
+  <p>Con s = 1 es conducción de corriente directa: ε″ = σ/(ε<sub>0</sub>ω), una recta de pendiente −1 en escala log-log, y ε′ no cambia. Con s &lt; 1 también aumenta ε′ a bajas frecuencias, como ocurre con la polarización de electrodos.</p>
+  <h3>Módulo eléctrico</h3>
+  <div class="m d">M^{*}(\omega)=\frac{1}{\varepsilon^{*}(\omega)}=M'+i\,M''</div>
+  <p>El módulo reduce el peso de la conducción y de la polarización de electrodos, así que la relajación se ve con más claridad. El pico de M″ aparece a una frecuencia mayor que el de ε″. Los parámetros que se reportan son los de ε*; con datos de módulo el modelo se evalúa como 1/ε*.</p>
+  <h3>Cómo se ajustan</h3>
+  <p>La parte real y la imaginaria se ajustan juntas, con un solo juego de parámetros y el residuo relativo. Los intervalos de confianza, las métricas y la recomendación del modelo siguen el mismo procedimiento que en viscoelasticidad. Los exponentes que quedan en su límite (por ejemplo, α = 1 en Cole-Cole con datos de Debye) se marcan como no determinados, así que se recomienda el modelo más simple.</p>
+  <p><button class="ghost sm" data-go="die">Ir a «Dieléctrico»</button></p>
+</section>
+
 <section id="es-refs">
   <h2>Referencias</h2>
   <p>wip</p>
@@ -238,6 +268,9 @@
     <li>Burnham, K. P. y Anderson, D. R. (2002). <i>Model Selection and Multimodel Inference</i>, 2.ª ed. Springer.</li>
     <li>Mooney, M. (1940). A theory of large elastic deformation. <i>J. Appl. Phys.</i> 11, 582–592.</li>
     <li>Treloar, L. R. G. (1975). <i>The Physics of Rubber Elasticity</i>, 3.ª ed. Oxford University Press.</li>
+    <li>Cole, K. S. y Cole, R. H. (1941). Dispersion and absorption in dielectrics I. <i>J. Chem. Phys.</i> 9, 341–351.</li>
+    <li>Havriliak, S. y Negami, S. (1967). A complex plane representation of dielectric and mechanical relaxation processes in some polymers. <i>Polymer</i> 8, 161–210.</li>
+    <li>Rentería-Baltiérrez, F. Y., Puente-Córdova, J. G. y Miranda-Valdez, I. Y. (2026). pyDielectriX: an open-source Python package for modeling dielectric response in materials. <i>Engineering with Computers</i> 42, 100. doi:10.1007/s00366-026-02338-w.</li>
   -->
 </section>
 
@@ -462,6 +495,36 @@
   <p><button class="ghost sm" data-go="frac">Go to «Fractional order»</button> <button class="ghost sm" data-go="3d">Go to «3D plots»</button></p>
 </section>
 
+<section id="en-dielectrico">
+  <h2>Dielectric relaxation</h2>
+  <p>Under an alternating electric field, a material polarizes. The response is described by the complex permittivity:</p>
+  <div class="m d">\varepsilon^{*}(\omega)=\varepsilon'(\omega)-i\,\varepsilon''(\omega)\qquad \tan\delta=\frac{\varepsilon''}{\varepsilon'}</div>
+  <p>ε′ measures the energy stored as the material polarizes and ε″ the energy dissipated. At low frequencies the dipoles follow the field and ε′ equals ε<sub>s</sub> (static permittivity); at high frequencies they can no longer orient and ε′ drops to ε<sub>∞</sub>. In the transition, ε″ has a peak near ω ≈ 1/τ, with τ the relaxation time and Δε = ε<sub>s</sub> − ε<sub>∞</sub> the relaxation strength.</p>
+  <h3>Models</h3>
+  <div class="m d">\varepsilon^{*}(\omega)=\varepsilon_{\infty}+\frac{\Delta\varepsilon}{\left[1+(i\omega\tau)^{\alpha}\right]^{\beta}}\qquad 0&lt;\alpha,\beta\le 1</div>
+  <div class="scroll"><table>
+    <tr><th>Model</th><th>Exponents</th><th>Shape of the ε″ peak</th></tr>
+    <tr><td>Debye</td><td>α = β = 1</td><td>a single relaxation time; symmetric, narrow peak</td></tr>
+    <tr><td>Cole-Cole</td><td>β = 1</td><td>broadened symmetrically</td></tr>
+    <tr><td>Cole-Davidson</td><td>α = 1</td><td>asymmetric, extended toward high frequencies</td></tr>
+    <tr><td>Havriliak-Negami</td><td>α and β free</td><td>width and asymmetry together</td></tr>
+  </table></div>
+  <p>Debye is the dielectric counterpart of the Maxwell model: a single exponential in time. The exponents α and β spread the relaxation over a distribution of times, like the fractional order of a springpot. The maximum of ε″ is at</p>
+  <div class="m d">\omega_{\max}=\frac{1}{\tau}\left[\frac{\sin\left(\frac{\pi\alpha}{2(\beta+1)}\right)}{\sin\left(\frac{\pi\alpha\beta}{2(\beta+1)}\right)}\right]^{1/\alpha}</div>
+  <p>The two-element fractional model (2CR) combines two fractional-order elements, each with its own time and order:</p>
+  <div class="m d">\varepsilon^{*}(\omega)=\varepsilon_{\infty}+\Delta\varepsilon-\frac{\Delta\varepsilon}{1+(i\omega\tau_{1})^{-\alpha_{1}}+(i\omega\tau_{2})^{-\alpha_{2}}}</div>
+  <h3>Conduction</h3>
+  <p>Free charges add loss that grows toward low frequencies and can hide the relaxation. It is modeled with an additional term:</p>
+  <div class="m d">\varepsilon^{*}_{c}(\omega)=\frac{\sigma}{\varepsilon_{0}}\,(i\omega)^{-s}</div>
+  <p>With s = 1 it is direct-current conduction: ε″ = σ/(ε<sub>0</sub>ω), a straight line of slope −1 on a log-log scale, and ε′ does not change. With s &lt; 1 ε′ also rises at low frequencies, as happens with electrode polarization.</p>
+  <h3>Electric modulus</h3>
+  <div class="m d">M^{*}(\omega)=\frac{1}{\varepsilon^{*}(\omega)}=M'+i\,M''</div>
+  <p>The modulus reduces the weight of conduction and electrode polarization, so the relaxation shows more clearly. The M″ peak appears at a higher frequency than the ε″ peak. The reported parameters are those of ε*; with modulus data the model is evaluated as 1/ε*.</p>
+  <h3>How they are fitted</h3>
+  <p>The real and imaginary parts are fitted together, with a single set of parameters and the relative residual. The confidence intervals, metrics and model recommendation follow the same procedure as in viscoelasticity. Exponents that end at their bound (for example, α = 1 in Cole-Cole with Debye data) are marked as not determined, so the simpler model is recommended.</p>
+  <p><button class="ghost sm" data-go="die">Go to «Dielectric»</button></p>
+</section>
+
 <section id="en-refs">
   <h2>References</h2>
   <p>wip</p>
@@ -481,6 +544,9 @@
     <li>Burnham, K. P. and Anderson, D. R. (2002). <i>Model Selection and Multimodel Inference</i>, 2nd ed. Springer.</li>
     <li>Mooney, M. (1940). A theory of large elastic deformation. <i>J. Appl. Phys.</i> 11, 582–592.</li>
     <li>Treloar, L. R. G. (1975). <i>The Physics of Rubber Elasticity</i>, 3rd ed. Oxford University Press.</li>
+    <li>Cole, K. S. and Cole, R. H. (1941). Dispersion and absorption in dielectrics I. <i>J. Chem. Phys.</i> 9, 341–351.</li>
+    <li>Havriliak, S. and Negami, S. (1967). A complex plane representation of dielectric and mechanical relaxation processes in some polymers. <i>Polymer</i> 8, 161–210.</li>
+    <li>Rentería-Baltiérrez, F. Y., Puente-Córdova, J. G. and Miranda-Valdez, I. Y. (2026). pyDielectriX: an open-source Python package for modeling dielectric response in materials. <i>Engineering with Computers</i> 42, 100. doi:10.1007/s00366-026-02338-w.</li>
   -->
 </section>
 

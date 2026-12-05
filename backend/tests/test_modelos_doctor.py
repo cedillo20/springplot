@@ -251,7 +251,7 @@ def test_api_fraccionario_coincide_con_model_eval(model, p, resp):
 def test_api_fraccionario_rechaza_entradas_invalidas():
     ok = {"response": "relaxation", "model": "FractionalMaxwellGel", "params": {"E": 1.0, "tau": 1.0}, "alpha": 0.5, "x_min": -2, "x_max": 2}
     assert client.post("/api/fraccionario", json=ok).status_code == 200
-    for bad in ({"alpha": 1.0}, {"params": {"E": -1.0, "tau": 1.0}}, {"params": {"E": 1.0}}, {"x_min": 2, "x_max": 1},
+    for bad in ({"alpha": 1.5}, {"alpha": -0.1}, {"params": {"E": -1.0, "tau": 1.0}}, {"params": {"E": 1.0}}, {"x_min": 2, "x_max": 1},
                 {"model": "Maxwell"}, {"response": "steady"},
                 {"model": "FractionalZenerSolidS", "params": {"E_r": 5.0, "E_u": 2.0, "tau_sigma": 1.0}}):
         assert client.post("/api/fraccionario", json={**ok, **bad}).status_code == 400
