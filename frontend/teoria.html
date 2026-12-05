@@ -128,7 +128,7 @@
   <ul>
     <li><b>Módulo de elasticidad:</b> pendiente de la porción lineal inicial.</li>
     <li><b>Cero corregido:</b> si la curva empieza con un tramo curvo (holgura, acomodo de la probeta), la porción lineal se extiende hasta el eje de deformación y las deformaciones se miden desde ahí.</li>
-    <li><b>Módulo secante:</b> si no hay porción lineal, a la deformación que tú indicas, que se reporta junto con el módulo.</li>
+    <li><b>Módulo secante:</b> si no hay porción lineal, a una deformación indicada por el usuario, que se reporta junto con el módulo.</li>
     <li><b>Resistencia, cedencia y ruptura</b> con sus deformaciones, y la <b>tenacidad</b> (área bajo la curva).</li>
     <li><b>Verificación:</b> la velocidad del ensayo y la longitud de referencia contra los valores de la norma para el tipo de probeta.</li>
   </ul>
@@ -175,7 +175,7 @@
     <tr><td>AICc</td><td><span class="m">n\ln(RSS_{w}/n)+2k+\frac{2k(k+1)}{n-k-1}</span>; peso de Akaike <span class="m">w_{i}\propto e^{-\Delta_{i}/2}</span></td></tr>
     <tr><td>BIC</td><td><span class="m">n\ln(RSS_{w}/n)+k\ln n</span></td></tr>
   </table></div>
-  <p>Compara AICc y BIC solo entre modelos ajustados con los mismos datos, ventana y pesos.</p>
+  <p>AICc y BIC solo son comparables entre modelos ajustados con los mismos datos, ventana y pesos.</p>
 </section>
 
 <section id="es-recomendado">
@@ -199,7 +199,7 @@
   <p>En viscoelasticidad lineal, <span class="m">E(t)</span>, <span class="m">D(t)</span> y <span class="m">E^{*}(\omega)</span> son tres formas de la misma función del material. Se relacionan así (la tilde es la transformada de Laplace, de variable s):</p>
   <div class="m d">\int_{0}^{t}E(t-u)\,D(u)\,du=t\qquad\Longleftrightarrow\qquad s\tilde E(s)\cdot s\tilde D(s)=1</div>
   <div class="m d">E^{*}(\omega)=s\tilde E(s)\big|_{s=i\omega}</div>
-  <p>Cada modelo tiene ecuación cerrada para las tres respuestas, así que la pestaña «Predicción» evalúa la ecuación de la respuesta que pides con los parámetros ajustados (con la Mittag-Leffler exacta). No transforma numéricamente tus datos. Por ejemplo, con un ajuste de creep calcula E′(ω) y E″(ω).</p>
+  <p>Cada modelo tiene ecuación cerrada para las tres respuestas, así que la pestaña «Predicción» evalúa la ecuación de la respuesta solicitada con los parámetros ajustados (con la Mittag-Leffler exacta). Los datos medidos no se transforman numéricamente. Por ejemplo, con un ajuste de creep calcula E′(ω) y E″(ω).</p>
   <p>Supuestos y límites:</p>
   <ul>
     <li>régimen lineal, misma temperatura y material sin cambios;</li>
@@ -212,9 +212,9 @@
 
 <section id="es-exploracion">
   <h2>Orden fraccionario y gráficas 3D</h2>
-  <p><b>Orden fraccionario:</b> calcula la curva del springpot, FMM, KVF o ZFM con los E, τ y α que tú das, para ver el efecto de α. El eje vertical abarca al menos tantas décadas como el horizontal, para que las pendientes se vean en su proporción real.</p>
+  <p><b>Orden fraccionario:</b> calcula la curva del springpot, FMM, KVF o ZFM con valores dados de E, τ y α, para mostrar el efecto de α. El eje vertical abarca al menos tantas décadas como el horizontal, para que las pendientes se vean en su proporción real.</p>
   <p><b>Gráficas 3D:</b> superficies de E′, E″ y tan δ del springpot, FMM, KVF o ZFM en función de ω y α.</p>
-  <p><b>Explorar α</b> (en los resultados del ajuste): cambia α con los demás parámetros fijos en sus valores ajustados.</p>
+  <p><b>Explorar α</b> (en los resultados del ajuste): varía α con los demás parámetros fijos en sus valores ajustados.</p>
   <p>Son exploraciones del modelo, no ajustes ni ensayos.</p>
   <p><button class="ghost sm" data-go="frac">Ir a «Orden fraccionario»</button> <button class="ghost sm" data-go="3d">Ir a «Gráficas 3D»</button></p>
 </section>
@@ -371,7 +371,7 @@
   <ul>
     <li><b>Modulus of elasticity:</b> slope of the initial linear portion.</li>
     <li><b>Corrected zero:</b> if the curve starts with a curved toe (slack, specimen seating), the linear portion is extended to the strain axis and strains are measured from there.</li>
-    <li><b>Secant modulus:</b> if there is no linear portion, at the strain you set, which is reported with the modulus.</li>
+    <li><b>Secant modulus:</b> if there is no linear portion, at a user-specified strain, which is reported with the modulus.</li>
     <li><b>Strength, yield and break</b> with their strains, and the <b>toughness</b> (area under the curve).</li>
     <li><b>Check:</b> the test speed and the gauge length against the values of the standard for the specimen type.</li>
   </ul>
@@ -418,7 +418,7 @@
     <tr><td>AICc</td><td><span class="m">n\ln(RSS_{w}/n)+2k+\frac{2k(k+1)}{n-k-1}</span>; Akaike weight <span class="m">w_{i}\propto e^{-\Delta_{i}/2}</span></td></tr>
     <tr><td>BIC</td><td><span class="m">n\ln(RSS_{w}/n)+k\ln n</span></td></tr>
   </table></div>
-  <p>Compare AICc and BIC only between models fitted with the same data, window and weights.</p>
+  <p>AICc and BIC are only comparable between models fitted with the same data, window and weights.</p>
 </section>
 
 <section id="en-recomendado">
@@ -442,7 +442,7 @@
   <p>In linear viscoelasticity, <span class="m">E(t)</span>, <span class="m">D(t)</span> and <span class="m">E^{*}(\omega)</span> are three forms of the same material function. They are related as follows (the tilde is the Laplace transform, with variable s):</p>
   <div class="m d">\int_{0}^{t}E(t-u)\,D(u)\,du=t\qquad\Longleftrightarrow\qquad s\tilde E(s)\cdot s\tilde D(s)=1</div>
   <div class="m d">E^{*}(\omega)=s\tilde E(s)\big|_{s=i\omega}</div>
-  <p>Each model has a closed-form equation for all three responses, so the «Prediction» tab evaluates the equation of the response you ask for with the fitted parameters (with the exact Mittag-Leffler). It does not transform your data numerically. For example, from a creep fit it computes E′(ω) and E″(ω).</p>
+  <p>Each model has a closed-form equation for all three responses, so the «Prediction» tab evaluates the equation of the requested response with the fitted parameters (with the exact Mittag-Leffler). The measured data are not transformed numerically. For example, from a creep fit it computes E′(ω) and E″(ω).</p>
   <p>Assumptions and limits:</p>
   <ul>
     <li>linear regime, same temperature and an unchanged material;</li>
@@ -455,9 +455,9 @@
 
 <section id="en-exploracion">
   <h2>Fractional order and 3D plots</h2>
-  <p><b>Fractional order:</b> computes the curve of the springpot, FMM, KVF or ZFM with the E, τ and α you give, to see the effect of α. The vertical axis spans at least as many decades as the horizontal one, so slopes are shown in their true proportion.</p>
+  <p><b>Fractional order:</b> computes the curve of the springpot, FMM, KVF or ZFM for given values of E, τ and α, to show the effect of α. The vertical axis spans at least as many decades as the horizontal one, so slopes are shown in their true proportion.</p>
   <p><b>3D plots:</b> surfaces of E′, E″ and tan δ of the springpot, FMM, KVF or ZFM as functions of ω and α.</p>
-  <p><b>Explore α</b> (in the fit results): changes α with the other parameters fixed at their fitted values.</p>
+  <p><b>Explore α</b> (in the fit results): varies α with the other parameters fixed at their fitted values.</p>
   <p>These are explorations of the model, not fits or tests.</p>
   <p><button class="ghost sm" data-go="frac">Go to «Fractional order»</button> <button class="ghost sm" data-go="3d">Go to «3D plots»</button></p>
 </section>
