@@ -145,6 +145,7 @@ small{color:var(--mute)}
       <div class="chips">
         <span class="chip">Creep · Relajación · SAOS · Tensión · Dieléctrico</span>
         <a class="chip" href="https://github.com/mirandi1/pyRheo" target="_blank" rel="noopener">Basado en pyRheo ↗</a>
+        <a class="chip bugbtn" href="#" role="button">Reportar un error</a>
       </div>
     </div>
     <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabdie">Dieléctrico</button><button id="tabpred">Predicción</button><button id="tabfrac">Orden fraccionario</button><button id="tab3d">Gráficas 3D</button><button id="tabteo">Teoría</button></div>
@@ -397,6 +398,7 @@ small{color:var(--mute)}
     <p>Basada en <a href="https://github.com/mirandi1/pyRheo" target="_blank" rel="noopener">pyRheo</a>, paquete de código abierto de Isaac Y. Miranda-Valdez, Aaro Niinistö, Tero Mäkinen, Juha Lejon, Juha Koivisto y Mikko J. Alava (Aalto University). Referencia: Miranda-Valdez et al., <em>Digital Discovery</em> 2025, 4, 1075–1082, <a href="https://doi.org/10.1039/d5dd00021a" target="_blank" rel="noopener">doi:10.1039/d5dd00021a</a>.</p>
     <p>Modelos dieléctricos basados en <a href="https://github.com/FYanhira/pyDielectriX" target="_blank" rel="noopener">pyDielectriX</a>, paquete de código abierto de Flor Y. Rentería-Baltiérrez, Jesús G. Puente-Córdova (Universidad Autónoma de Nuevo León) e Isaac Y. Miranda-Valdez (Aalto University). Referencia: Rentería-Baltiérrez et al., <em>Engineering with Computers</em> 2026, 42(3), 100, <a href="https://doi.org/10.1007/s00366-026-02338-w" target="_blank" rel="noopener">doi:10.1007/s00366-026-02338-w</a>.</p>
     <p>Proyecto independiente con fines académicos, sin afiliación con los autores de pyRheo ni de pyDielectriX.</p>
+    <p>¿Algo falló? <a href="#" class="bugbtn" role="button">Reportar un error</a></p>
   </div>
 </footer>
 
@@ -1351,6 +1353,49 @@ $("pred").onclick = async () => {
   $("pred").disabled = false;
 };
 ["fit", "ten", "die", "pred", "frac", "3d", "teo"].forEach(k => $("tab" + k).onclick = () => tab(k));
+
+// Reporte de errores: formulario de Google en el idioma de la página, con la pestaña y el contexto ya llenados
+// enlaces prellenados (pestaña = la primera opción, contexto = CONTEXTO); las respuestas caen en la hoja «SpringPlot · Reportes de errores»
+const REPORT = {
+  es:"https://docs.google.com/forms/d/e/1FAIpQLSca4T0fF4hHrufYHuFZlR5OGpeyqGvusnn3OSBG06kUGIzRWw/viewform?usp=pp_url&entry.79327727=Ajuste+de+datos&entry.379602766=CONTEXTO",
+  en:"https://docs.google.com/forms/d/e/1FAIpQLSdXJuoCLAw9Rlh6hbsXTZ5hHnmP_f7XTrLpoOSCAaM5cjYL7w/viewform?usp=pp_url&entry.2036708978=Data+fitting&entry.1273520192=CONTEXTO"};
+const REPORT_TABS = {es:["Ajuste de datos", "Tensión", "Dieléctrico", "Predicción", "Orden fraccionario", "Gráficas 3D", "Teoría", "Otra"],
+  en:["Data fitting", "Tension", "Dielectric", "Prediction", "Fractional order", "3D plots", "Theory", "Other"]};
+function reportContext() {
+  const t = s => I18N.tr(s), L = [], on = document.querySelector(".tabs button.on");
+  L.push(`${t("Pestaña")}: ${on ? on.textContent : "?"}`, `${t("Idioma")}: ${I18N.lang}`, `${t("Fecha")}: ${new Date().toISOString()}`,
+    `${t("Pantalla")}: ${innerWidth}×${innerHeight}`, `${t("Navegador")}: ${navigator.userAgent}`);
+  const errs = [...document.querySelectorAll("main:not([hidden]) .msg.err")].map(e => e.innerText.trim()).filter(Boolean);
+  if (errs.length) L.push(`${t("Mensajes de error en pantalla")}: ${errs.join(" | ")}`);
+  const view = (document.querySelector("main:not([hidden])") || {}).id;
+  if (view === "vfit" && last) {
+    const m = last.meta || {};
+    L.push(`${t("Último ajuste")}: ${last.test}; ${t("archivo")}: ${m.archivo || "?"}` +
+      (last.results ? `; ${t("modelos")}: ${last.results.map(r => r.model || r.requested).join(", ")}` : ""));
+  }
+  if (view === "vdie" && DI.last) {
+    const d = DI.last;
+    L.push(`${t("Último ajuste")}: ${t("archivo")}: ${d.archivo}; ${d.domain}; ${d.x_unit}; ${t("rango")}: ${(d.rango || [])[0] ?? "-"}–${(d.rango || [])[1] ?? "-"}; ` +
+      `${t("conducción")}: ${d.conduccion ? t("sí") : "no"}; ${t("modelos")}: ${d.results.map(r => r.model).join(", ")}`);
+  }
+  if (view === "vfrac" && FR.cur) L.push(`${t("Curva")}: ${FR.cur.model}, ${FR.cur.resp}, α = ${FR.cur.a}, ${JSON.stringify(FR.cur.params)}`);
+  return L.join("\n").slice(0, 1500);
+}
+function openReport(e) {
+  e.preventDefault();
+  const lang = I18N.lang === "en" ? "en" : "es", base = REPORT[lang];
+  if (!base) return;
+  const u = new URL(base), on = document.querySelector(".tabs button.on"), name = on ? on.textContent.trim() : "";
+  const tabName = REPORT_TABS[lang].includes(name) ? name : REPORT_TABS[lang].at(-1);
+  for (const [k, v] of [...u.searchParams]) {
+    if (v === "CONTEXTO") u.searchParams.set(k, reportContext());
+    else if (k.startsWith("entry.")) u.searchParams.set(k, tabName);
+  }
+  if (lang === "en") u.searchParams.set("hl", "en"); else u.searchParams.set("hl", "es");
+  window.open(u.toString(), "_blank", "noopener");
+}
+// sin enlaces configurados no se muestra
+document.querySelectorAll(".bugbtn").forEach(a => { a.onclick = openReport; (a.closest("footer p") || a).hidden = !(REPORT.es && REPORT.en); });
 
 // Pestaña «Dieléctrico»
 const DM = {Debye:"Debye", ColeCole:"Cole-Cole", ColeDavidson:"Cole-Davidson", HavriliakNegami:"Havriliak-Negami",

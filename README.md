@@ -16,6 +16,8 @@ En línea: https://springplot.up.railway.app
 
 El botón ES/EN de arriba a la derecha cambia la página a inglés y se recuerda en el navegador. Las descargas (CSV, JSON, Python) quedan en español.
 
+«Reportar un error» (en el encabezado y en el pie de página) abre un formulario de Google en el idioma de la página, con la pestaña y el contexto del último ajuste ya llenados. Las respuestas de los formularios en español e inglés llegan a la misma hoja de cálculo.
+
 ## Archivos de entrada
 
 `.xlsx`, `.xls` o `.csv`.

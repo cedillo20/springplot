@@ -28,6 +28,21 @@ window.I18N_EN = [
    ", an open-source package by Flor Y. Rentería-Baltiérrez, Jesús G. Puente-Córdova (Universidad Autónoma de Nuevo León) and Isaac Y. Miranda-Valdez (Aalto University). Reference: Rentería-Baltiérrez et al.,"],
   ["Creep · Relajación · SAOS · Tensión · Dieléctrico", "Creep · Relaxation · SAOS · Tension · Dielectric"],
   ["Dieléctrico", "Dielectric"],
+  // Reporte de errores
+  ["Reportar un error", "Report an error"],
+  ["¿Algo falló?", "Something went wrong?"],
+  ["Pestaña", "Tab"],
+  ["Idioma", "Language"],
+  ["Fecha", "Date"],
+  ["Pantalla", "Screen"],
+  ["Navegador", "Browser"],
+  ["Mensajes de error en pantalla", "Error messages on screen"],
+  ["Último ajuste", "Last fit"],
+  ["archivo", "file"],
+  ["modelos", "models"],
+  ["rango", "range"],
+  ["conducción", "conduction"],
+  ["Curva", "Curve"],
 
   // Panel de datos
   ["Datos", "Data"],
