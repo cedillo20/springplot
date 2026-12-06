@@ -16,6 +16,7 @@ import tensile as tensile_d638
 import hiperelastico
 import modelos_doctor
 import dielectrico
+import fraccionario
 from engine import IMPORT_ERROR, PYRHEO, available_models, fit_settings, model_eval, predict_response, recommend, run_fit
 
 MAX_BYTES = 10 * 1024 * 1024
@@ -681,28 +682,18 @@ def frac_curve(q: FracIn):
     if not (20 <= q.n <= 400):
         raise HTTPException(400, "Usa de 20 a 400 puntos.")
     x = np.logspace(q.x_min, q.x_max, q.n)
+    if len(np.unique(x)) < q.n:
+        raise HTTPException(400, "El rango es demasiado angosto para tantos puntos: amplíalo.")
     d = {**p, "alpha": q.alpha}
-    if q.alpha == 0:
-        # con alpha = 0 cada springpot es un resorte de módulo V y el modelo queda elástico
-        E0 = {"SpringPot": p.get("V"), "FractionalMaxwellGel": p.get("E", 0) / 2, "FractionalKelvinVoigtS": 2 * p.get("E", 0),
-              "FractionalZenerSolidS": (p.get("E_r", 0) + p.get("E_u", 0)) / 2}[q.model]
-        one = np.ones_like(x)
-        y = {"relaxation": E0 * one, "creep": one / E0, "saos": np.concatenate([E0 * one, 0 * one])}[q.response]
-    else:
-        try:
-            y = model_eval(q.response, q.model, modelos_doctor.to_native(q.response, q.model, d), x)
-        except Exception as e:
-            raise HTTPException(400, str(e))
-        if q.alpha == 1 and q.model == "SpringPot" and q.response == "saos":
-            y[:q.n] = 0  # E' = V ω cos(π/2) = 0 (amortiguador)
-    ys = [y[:q.n], y[q.n:]] if q.response == "saos" else [y]
+    ys = fraccionario.curve(q.response, q.model, p, q.alpha, x)
     try:
         der = (modelos_doctor.derived("relaxation", q.model, d) if q.model == "FractionalZenerSolidS" and q.alpha > 0
                else {"V": p["E"] * p["tau"] ** q.alpha} if "E" in p else {})
     except (OverflowError, ZeroDivisionError):
         der = {}  # tau_epsilon se va al infinito con alpha muy pequeña
     der = {k: float(v) for k, v in der.items() if np.isfinite(v)}
-    return {"x": x.tolist(), "ys": [[float(v) if np.isfinite(v) and v > 0 else None for v in c] for c in ys], "derivados": der}
+    # 0 es un valor físico (resorte o amortiguador ideal); None, un valor que no se pudo calcular
+    return {"x": x.tolist(), "ys": [[float(v) if np.isfinite(v) and v >= 0 else None for v in c] for c in ys], "derivados": der}
 
 
 # Pestaña «Dieléctrico»

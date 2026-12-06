@@ -488,6 +488,12 @@ window.I18N_EN = [
   ["Parámetros de {s} ajustados a tu ensayo de {s}.", "Parameters of {t1} fitted to your {t2} test."],
   ["Los parámetros deben ser números positivos.", "The parameters must be positive numbers."],
   ["Eu debe ser mayor que Er.", "Eu must be greater than Er."],
+  ["Valores de ejemplo (MPa)", "Example values (MPa)"],
+  ["Con α = 1 el springpot es un amortiguador: E(t) = 0 para t > 0, y el impulso V·δ(t) en t = 0 no se puede dibujar.", "At α = 1 the springpot is a dashpot: E(t) = 0 for t > 0, and the impulse V·δ(t) at t = 0 cannot be plotted."],
+  ["Con α = 1 es el Kelvin-Voigt clásico: E(t) = E para t > 0, más el impulso V·δ(t) en t = 0, que no se puede dibujar.", "At α = 1 it is the classical Kelvin-Voigt model: E(t) = E for t > 0, plus the impulse V·δ(t) at t = 0, which cannot be plotted."],
+  ["Con α = 1 el springpot es un amortiguador y se recupera el modelo clásico.", "At α = 1 the springpot is a dashpot and the classical model is recovered."],
+  ["Con α = 0 el springpot es un resorte y el modelo es elástico: la respuesta es constante.", "At α = 0 the springpot is a spring and the model is elastic: the response is constant."],
+  ["El rango es demasiado angosto para tantos puntos: amplíalo.", "The range is too narrow for that many points: widen it."],
 
   // Gráficas 3D
   ["Modelo fraccionario (dominio de la frecuencia)", "Fractional model (frequency domain)"],
