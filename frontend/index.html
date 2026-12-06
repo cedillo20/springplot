@@ -258,7 +258,7 @@ small{color:var(--mute)}
     <small>Para datos con pérdida que crece hacia bajas frecuencias. Con s = 1 es conducción de corriente directa.</small>
     <details class="fold"><summary>Ajustes avanzados</summary>
       <label for="dtol">Incertidumbre de medición [%]</label><input type="number" id="dtol" value="1" min="0.01" max="50" step="any">
-      <small>Error relativo que tu equipo no puede resolver. Se recomienda el modelo más simple cuyo error RMS no la supera. Usa el de tu equipo si lo conoces y declárala en tu reporte.</small>
+      <small>Error que tu equipo no puede resolver, relativo a |ε*|: 1 % equivale a 1 % en |ε*| o a 0.01 en tan δ. Se recomienda el modelo más simple cuyo error RMS no la supera. 1 % es solo un valor inicial, porque ASTM no fija una tolerancia para este ajuste: usa la exactitud de tu equipo y declárala en tu reporte.</small>
     </details>
     <div class="row"><button id="drun" disabled>Ajustar</button></div>
     <div id="dmsg"></div>
@@ -271,7 +271,7 @@ small{color:var(--mute)}
         <div class="dl"><span>Descargar:</span><button class="ghost sm" id="dpng">PNG</button><button class="ghost sm" id="dcsv">CSV</button></div>
       </div>
       <div id="dplot" style="height:640px"></div>
-      <small><b>Residuos relativos:</b> (dato − modelo) / dato en cada frecuencia; línea continua la parte real y discontinua la imaginaria.</small>
+      <small><b>Residuos relativos:</b> (dato − modelo) / |ε*| medido (|M*| con datos de módulo) en cada frecuencia; línea continua la parte real y discontinua la imaginaria.</small>
       <div id="dresplot" style="height:240px"></div>
       <h2 style="margin-top:22px">Comparación de modelos</h2>
       <div class="scroll" id="dmetrics"></div>
@@ -1413,7 +1413,7 @@ const DSYM = {eps_inf:["ε<sub>∞</sub>", "", "permitividad a alta frecuencia"]
   tau1:["τ<sub>1</sub>", "s", "tiempo del primer elemento"], a1:["α<sub>1</sub>", "", "orden del primer elemento"],
   tau2:["τ<sub>2</sub>", "s", "tiempo del segundo elemento"], a2:["α<sub>2</sub>", "", "orden del segundo elemento"],
   sigma:["σ", "S/m", "conductividad (a ω = 1 rad/s; con s = 1, de corriente directa)"], s:["s", "", "exponente de la conducción"],
-  d_eps_b:["Δε<sub>2</sub>", "", "intensidad de la segunda relajación (la más rápida)"], tau_b:["τ<sub>2</sub>", "s", "tiempo de la segunda relajación"],
+  d_eps_b:["Δε<sub>2</sub>", "", "intensidad de la segunda relajación (la del pico de mayor frecuencia)"], tau_b:["τ<sub>2</sub>", "s", "tiempo de la segunda relajación"],
   alpha_b:["α<sub>2</sub>", "", "ancho de la segunda relajación"], beta_b:["β<sub>2</sub>", "", "asimetría de la segunda relajación"],
   eps_s:["ε<sub>s</sub>", "", "permitividad estática (ε<sub>∞</sub> + Δε, más Δε<sub>2</sub> si hay dos relajaciones)"], f_pico:["f<sub>pico</sub>", "Hz", "frecuencia del máximo de ε″ de la relajación"],
   f_pico_b:["f<sub>pico,2</sub>", "Hz", "frecuencia del máximo de ε″ de la segunda relajación"]};

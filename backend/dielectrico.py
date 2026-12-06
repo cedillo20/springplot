@@ -2,8 +2,9 @@
 
 Modelos tomados de pyDielectriX (Rentería-Baltiérrez, Puente-Córdova y Miranda-Valdez, Engineering with Computers
 42, 100, 2026; https://github.com/FYanhira/pyDielectriX, licencia MIT, Copyright (c) 2025 FYanhira), reescritos:
-ε′ y ε″ se ajustan juntos con un solo juego de parámetros, con el residuo relativo y los intervalos de confianza de
-engine.py. Convención ε* = ε′ − iε″ (ε″ > 0) y M* = 1/ε* = M′ + iM″.
+ε′ y ε″ se ajustan juntos con un solo juego de parámetros y los intervalos de confianza de engine.py. El residuo de
+cada parte se divide entre |ε*| medido (|M*| en módulo): error relativo en la magnitud y absoluto en la fase, como el
+de un analizador de impedancia. Convención ε* = ε′ − iε″ (ε″ > 0) y M* = 1/ε* = M′ + iM″.
 
 La medición de ε′, ε″ y tan δ la cubre ASTM D150; el ajuste de modelos no está normado por ASTM.
 """
@@ -25,6 +26,8 @@ MODELS = {
 }
 COND = ["sigma", "s"]  # término de conducción
 ORDERS = ("alpha", "beta", "a1", "a2", "s", "alpha_b", "beta_b")
+BOUNDED = tuple(n for n in ORDERS if n != "s")  # s = 1 es conducción de corriente directa, un valor físico
+DEFAULT_TOL_PCT = 1.0  # valor inicial, no normado: ASTM no fija una tolerancia para este ajuste
 SECOND = ("d_eps_b", "tau_b", "alpha_b", "beta_b")  # segunda relajación de DobleHN
 
 
@@ -118,10 +121,12 @@ def _unpack(names, th):
 
 
 def _resid(model, cond, w, y1, y2, domain):
+    m = np.hypot(y1, y2)  # |ε*| o |M*| medido
+
     def f(p):
         r1, r2 = response(model, p, w, domain, cond)
         with np.errstate(all="ignore"):
-            out = np.concatenate([(y1 - r1) / y1, (y2 - r2) / y2])
+            out = np.concatenate([(y1 - r1) / m, (y2 - r2) / m])
         return np.where(np.isfinite(out), out, 1e3)
     return f
 
@@ -149,13 +154,16 @@ def fit_model(model, w, y1, y2, domain="permitividad", cond=False):
     if best is None:
         raise RuntimeError("El ajuste no convergió.")
     p = _unpack(names, best.x)
-    if model == "DobleHN" and p["tau_b"] > p["tau"]:
-        # la relajación principal es la más lenta; la segunda, la más rápida
+    if model == "DobleHN" and peak_frequency(model, p, True) < peak_frequency(model, p):
+        # la relajación principal es la del pico de menor frecuencia; la segunda, la del pico más alto
         for k1, k2 in (("d_eps", "d_eps_b"), ("tau", "tau_b"), ("alpha", "alpha_b"), ("beta", "beta_b")):
             p[k1], p[k2] = p[k2], p[k1]
     r = res_fn(p)
     with np.errstate(all="ignore"):
-        unc, extra = engine._ci(names, [n in ORDERS for n in names], [p[n] for n in names], res_fn, bounded=ORDERS)
+        unc, extra = engine._ci(names, [n in ORDERS for n in names], [p[n] for n in names], res_fn, bounded=BOUNDED)
+        for n in names:  # los exponentes van de 0 a 1
+            if n in ORDERS and unc[n]["inf"] is not None:
+                unc[n]["inf"], unc[n]["sup"] = max(unc[n]["inf"], 0.0), min(unc[n]["sup"], 1.0)
         der = {"eps_s": engine._delta(lambda q: q["eps_inf"] + q["d_eps"] + q.get("d_eps_b", 0.0), extra)}
         if peak_frequency(model, p) is not None:
             der["f_pico"] = engine._delta(lambda q: peak_frequency(model, q) / (2 * np.pi), extra)
@@ -178,7 +186,7 @@ def fit_model(model, w, y1, y2, domain="permitividad", cond=False):
             "resid": [(r[:n] * 100).tolist(), (r[n:] * 100).tolist()]}
 
 
-def fit_all(w, y1, y2, models, domain="permitividad", cond=False, tol_pct=engine.DEFAULT_TOL_PCT):
+def fit_all(w, y1, y2, models, domain="permitividad", cond=False, tol_pct=DEFAULT_TOL_PCT):
     out = []
     for m in models:
         try:
@@ -196,7 +204,8 @@ def fit_all(w, y1, y2, models, domain="permitividad", cond=False, tol_pct=engine
     if rec:
         rec["criterio"] = (f"entre los modelos con todos sus parámetros determinados (IC 95 %: factor <= {engine.DET_FACTOR:g} "
                            f"en ε∞, Δε, τ y σ; semiancho <= {engine.DET_ORDER:g} en exponentes), el de menos parámetros "
-                           f"cuyo error RMS no supera la incertidumbre de medición indicada ({tol_pct:g} %). Si ninguno "
+                           f"cuyo error RMS, relativo a la magnitud |ε*| o |M*| medida, no supera la incertidumbre de medición indicada "
+                           f"({tol_pct:g} %). Si ninguno "
                            "la alcanza, el de menor BIC. Criterio de interpretación, no normado por ASTM")
     return out, rec
 

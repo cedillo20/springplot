@@ -59,6 +59,33 @@ def test_conduccion_recupera_sigma():
     r = D.fit_model("ColeCole", W, y1, y2, "permitividad", cond=True)
     assert r["params"]["sigma"] == pytest.approx(1e-9, rel=1e-3)
     assert r["params"]["s"] == pytest.approx(1.0, abs=1e-3)
+    assert r["incertidumbre"]["s"]["determinado"]  # s = 1 es un valor físico, no un límite artificial
+    assert r["incertidumbre"]["s"]["sup"] <= 1
+
+
+def test_conduccion_dc_con_ruido_recomienda_hn():
+    rng = np.random.default_rng(3)
+    p = {**HN, "sigma": 1e-10, "s": 1.0}
+    y1, y2 = D.response("HavriliakNegami", p, W, "permitividad", cond=True)
+    y1, y2 = y1 * (1 + rng.normal(0, 1e-3, W.size)), y2 * (1 + rng.normal(0, 1e-3, W.size))
+    res, rec = D.fit_all(W, y1, y2, ["Debye", "ColeCole", "ColeDavidson", "HavriliakNegami"], cond=True)
+    hn = next(r for r in res if r["base"] == "HavriliakNegami")
+    assert hn["todos_determinados"]
+    assert rec["modelo"] == "HavriliakNegami+cond" and rec["regla"] == "equivalencia_practica"
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_baja_perdida_con_ruido_en_tan_delta(seed):
+    # error absoluto en tan δ, como un analizador de impedancia; tan δ de 1e-4 a 3e-3
+    rng = np.random.default_rng(seed)
+    p = {"eps_inf": 3.0, "d_eps": 0.05, "tau": 1e-3, "alpha": 0.6, "beta": 0.5}
+    e1, e2 = D.response("HavriliakNegami", p, W, "permitividad")
+    y1 = e1 * (1 + rng.normal(0, 1e-4, W.size))
+    y2 = np.abs(e2 / e1 + rng.normal(0, 5e-4, W.size)) * y1
+    r = D.fit_model("HavriliakNegami", W, y1, y2)
+    assert r["params"]["tau"] == pytest.approx(1e-3, rel=0.3)
+    assert r["params"]["beta"] == pytest.approx(0.5, abs=0.15)
+    assert r["todos"]["rms_pct"] < 0.1
 
 
 def test_2cr_reproduce_sus_datos():
@@ -73,10 +100,22 @@ def test_dos_relajaciones_recupera_parametros_y_orden():
          "d_eps_b": 1.0, "tau_b": 1e-6, "alpha_b": 0.5, "beta_b": 1.0}
     y1, y2 = D.response("DobleHN", p, W, "permitividad")
     r = D.fit_model("DobleHN", W, y1, y2)
-    assert r["params"]["tau"] > r["params"]["tau_b"]  # la primera es la más lenta
+    assert D.peak_frequency("DobleHN", r["params"]) < D.peak_frequency("DobleHN", r["params"], True)
     for k, v in p.items():
         assert r["params"][k] == pytest.approx(v, rel=1e-3)
     assert "f_pico_b" in r["derivados"]
+
+
+def test_dos_relajaciones_se_ordenan_por_el_pico():
+    # τ1 > τ2, pero el pico de la primera está a mayor frecuencia por su β pequeño
+    p = {"eps_inf": 3.0, "d_eps": 5.0, "tau": 1e-3, "alpha": 0.9, "beta": 0.2,
+         "d_eps_b": 2.0, "tau_b": 4e-4, "alpha_b": 0.6, "beta_b": 1.0}
+    assert D.peak_frequency("DobleHN", p) > D.peak_frequency("DobleHN", p, True)
+    y1, y2 = D.response("DobleHN", p, W, "permitividad")
+    r = D.fit_model("DobleHN", W, y1, y2)
+    q = r["params"]
+    assert D.peak_frequency("DobleHN", q) < D.peak_frequency("DobleHN", q, True)
+    assert r["todos"]["rms_pct"] < 0.1  # picos traslapados: otra descomposición reproduce los mismos datos
 
 
 def test_sin_ajuste_no_recomienda_ninguno():
