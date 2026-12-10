@@ -14,7 +14,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import tensile as tensile_d638
 import hiperelastico
@@ -22,6 +22,7 @@ import modelos_doctor
 import dielectrico
 import fraccionario
 import graficar
+import engine
 from engine import IMPORT_ERROR, PYRHEO, available_models, fit_settings, model_eval, predict_response, recommend, run_fit
 
 MAX_BYTES = 10 * 1024 * 1024
@@ -871,6 +872,137 @@ def plot_data(file: UploadFile = File(...), sheet: str = Form(""), var: str = Fo
     return {"tipo": tipo, "var": var, "eje_x": "t [s]", "eje_y": f"{name} [{unit}]", "probetas": probetas, "media": media,
             "nota_media": graficar.NOTA_MEDIA, "notas": notas, "hojas": tb["sheets"], "hoja": tb["sheet"],
             "variables": {k: f"{n} [{u}]" for k, (n, u) in graficar.VARIABLES.items()}}
+
+
+# Pestaña experimental «Conformable»
+CONF_MODELS = ("SpringPot", "ConformableMaxwell", "ConformableZener")
+CONF_PER_DEC = 15  # intervalos logarítmicos por década
+
+
+def _nums(a):
+    return [float(v) if np.isfinite(v) else None for v in np.asarray(a, float)]
+
+
+def conf_series(tb, test, sample, t_min):
+    """E(t) o D(t) con la rampa corregida, desde t_min, promediada en CONF_PER_DEC intervalos por década.
+    Con sample = "media", media y desviación estándar (n - 1) de las probetas en el tiempo que comparten."""
+    labels = list(tb["all"]) if sample == "media" else [sample]
+    if any(lb not in tb["all"] for lb in labels):
+        raise HTTPException(400, f"No existe la probeta {sample}.")
+    col = G_NAME if test == "relaxation" else J_NAME
+    cur = []
+    for lb in labels:
+        d, _ = fime_segment(tb["all"][lb], test)
+        m = fime_meta(d)
+        dd = d[[m["t"], col]].apply(pd.to_numeric, errors="coerce").dropna()
+        dd = dd[(dd[m["t"]] >= t_min) & (dd[col] > 0)]
+        cur.append((dd[m["t"]].to_numpy(float), dd[col].to_numpy(float)))
+    if any(len(t) < 5 for t, _ in cur):
+        raise HTTPException(400, f"Quedan menos de 5 puntos desde {t_min:g} s en alguna probeta.")
+    lo, hi = max(t.min() for t, _ in cur), min(t.max() for t, _ in cur)
+    if not hi > lo:
+        raise HTTPException(400, "Las probetas no comparten ningún intervalo de tiempo.")
+    nb = max(int(round(np.log10(hi / lo) * CONF_PER_DEC)), 2)
+    edges = np.logspace(np.log10(lo), np.log10(hi), nb + 1)
+    Y, lt, cnt_all = [], np.zeros(nb), np.zeros(nb)
+    for t, y in cur:
+        sel = (t >= lo) & (t <= hi)
+        b = np.clip(np.searchsorted(edges, t[sel], side="right") - 1, 0, nb - 1)
+        cnt = np.bincount(b, minlength=nb)
+        with np.errstate(all="ignore"):
+            Y.append(np.bincount(b, y[sel], nb) / cnt)
+        lt += np.bincount(b, np.log(t[sel]), nb)
+        cnt_all += cnt
+    Y = np.vstack(Y)
+    keep = np.isfinite(Y).all(axis=0)
+    Y = Y[:, keep]
+    sd = Y.std(axis=0, ddof=1) if len(labels) > 1 else np.full(Y.shape[1], np.nan)
+    return np.exp(lt[keep] / cnt_all[keep]), Y.mean(axis=0), sd, labels
+
+
+def _conf_test(test, t, y, sd, labels, sample):
+    fits = [engine.fit_conformable(test, m, t, y) for m in CONF_MODELS]
+    grid = np.logspace(np.log10(t.min()), np.log10(t.max()), 200)
+    for r in fits:
+        if "error" not in r:
+            r["curva"] = _nums(engine.conf_eval(test, r["model"], r["params"], grid))
+    ok = [r for r in fits if "error" not in r]
+    best = min((r["bic"] for r in ok), default=0.0)
+    for r in ok:
+        r["delta_bic"] = r["bic"] - best
+    perfil = {m: engine.conf_profile(test, m, t, y) for m in CONF_MODELS[1:]}
+    return {"t": _nums(t), "y": _nums(y), "sd": _nums(sd), "probetas": labels, "muestra": sample, "fits": fits,
+            "curva_t": _nums(grid), "perfil": {"alpha": list(engine.CONF_PROFILE), **perfil}}
+
+
+@app.post("/api/conformable")
+def conformable(relax: Optional[UploadFile] = File(None), creep: Optional[UploadFile] = File(None),
+                relax_sheet: str = Form(""), creep_sheet: str = Form(""), relax_sample: str = Form("media"),
+                creep_sample: str = Form("media"), t_min: str = Form("10")):
+    """Springpot, Maxwell y Zener conformables en relajación y creep, predicción cruzada y producto E·D."""
+    try:
+        tmin = float(t_min)
+    except ValueError:
+        tmin = float("nan")
+    if not (tmin > 0):
+        raise HTTPException(400, "El tiempo mínimo debe ser mayor que 0 s.")
+    if relax is None and creep is None:
+        raise HTTPException(400, "Sube un archivo de relajación, uno de creep o ambos.")
+    out, notas = {"t_min": tmin}, []
+    for test, up, sheet, sample in (("relaxation", relax, relax_sheet, relax_sample), ("creep", creep, creep_sheet, creep_sample)):
+        if up is None:
+            continue
+        name = "relajación" if test == "relaxation" else "creep"
+        tb = _cached_table(up, up.file.read(), sheet)
+        if not tb["fime"]:
+            raise HTTPException(400, f"El archivo de {name} no tiene columnas de tiempo, tensión y deformación por probeta "
+                                     "(formato del laboratorio o encabezados como Tiempo_M1, Tension_M1, Deformacion_M1).")
+        kind = classify_fime(next(iter(tb["all"].values())))
+        if kind and kind != test:
+            notas.append(f"El archivo de {name} parece de {'relajación' if kind == 'relaxation' else 'creep' if kind == 'creep' else 'tensión'}.")
+        if sample != "media" and sample not in tb["all"]:
+            sample = "media"
+        t, y, sd, labels = conf_series(tb, test, sample, tmin)
+        out[test] = {**_conf_test(test, t, y, sd, labels, sample), "archivo": up.filename, "hojas": tb["sheets"],
+                     "hoja": tb["sheet"], "todas": list(tb["all"])}
+    R, C = out.get("relaxation"), out.get("creep")
+    if R and C:
+        tr, yr = np.array(R["t"], float), np.array(R["y"], float)
+        tc, yc = np.array(C["t"], float), np.array(C["y"], float)
+        pr = {r["model"]: r["params"] for r in R["fits"] if "error" not in r}
+        pc = {r["model"]: r["params"] for r in C["fits"] if "error" not in r}
+        cruz = {"creep_desde_relajacion": {}, "relajacion_desde_creep": {}}
+        for m in CONF_MODELS:
+            if m in pr:
+                pred = engine.conf_eval("creep", m, pr[m], tc)
+                cruz["creep_desde_relajacion"][m] = {"pred": _nums(pred), "error_pct": _nums((pred / yc - 1) * 100)}
+            if m in pc:
+                pred = engine.conf_eval("relaxation", m, pc[m], tr)
+                cruz["relajacion_desde_creep"][m] = {"pred": _nums(pred), "error_pct": _nums((pred / yr - 1) * 100)}
+        out["cruzada"] = cruz
+        both = (tr >= tc.min()) & (tr <= tc.max())
+        ted = tr[both]
+        ed = yr[both] * np.exp(np.interp(np.log(ted), np.log(tc), np.log(yc)))  # D interpolada en log-log
+        grid = np.array(R["curva_t"], float)
+        prod = {}
+        for m in CONF_MODELS:
+            if m not in pr:
+                continue
+            if m == "SpringPot":
+                a = pr[m]["alpha"]
+                prod[m] = _nums(np.full(len(grid), np.sin(np.pi * a) / (np.pi * a)))
+            else:
+                prod[m] = _nums(engine.conf_eval("relaxation", m, pr[m], grid) * engine.conf_eval("creep", m, pr[m], grid))
+        out["producto"] = {"t": _nums(ted), "ed": _nums(ed), "t_modelo": _nums(grid), "modelos": prod}
+    notas += [f"Tiempo desde la mitad de la rampa de carga, datos desde {tmin:g} s, promediados en {CONF_PER_DEC} intervalos "
+              "logarítmicos por década; con «media», media de las probetas en el tiempo que comparten.",
+              "Ajuste con residuo relativo (dato − modelo)/dato, 30 arranques aleatorios, 0.01 ≤ α ≤ 1 y módulos > 0. "
+              "BIC = n ln(RSS/n) + k ln n con el RSS relativo.",
+              "Modelos conformables según Mechanics of Time-Dependent Materials (doi:10.1007/s11043-023-09642-8): "
+              "τ y α solo aparecen como b = 1/(α τ^α), así que se ajusta b y τ = (α b)^(−1/α) es un derivado.",
+              "Pestaña experimental: estos modelos y su ajuste no están normados por ASTM."]
+    out["notas"] = notas
+    return out
 
 
 # Pestaña «Dieléctrico»

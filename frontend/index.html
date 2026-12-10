@@ -148,7 +148,7 @@ small{color:var(--mute)}
         <a class="chip bugbtn" href="#" role="button">Reportar un error</a>
       </div>
     </div>
-    <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabplt">Graficar datos</button><button id="tabdie">Dieléctrico</button><button id="tabpred">Predicción</button><button id="tabfrac">Orden fraccionario</button><button id="tab3d">Gráficas 3D</button><button id="tabteo">Teoría</button></div>
+    <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabplt">Graficar datos</button><button id="tabdie">Dieléctrico</button><button id="tabpred">Predicción</button><button id="tabfrac">Orden fraccionario</button><button id="tab3d">Gráficas 3D</button><button id="tabconf">Conformable <small>(experimental)</small></button><button id="tabteo">Teoría</button></div>
   </div>
 </header>
 <main id="vfit">
@@ -267,6 +267,53 @@ small{color:var(--mute)}
       </div>
       <div id="plplot" style="height:520px"></div>
       <small id="plnote"></small>
+    </section>
+  </div>
+</main>
+
+<main id="vconf" hidden>
+  <section>
+    <h2>Modelos conformables <small>(experimental)</small></h2>
+    <small>Ajusta springpot, Maxwell conformable y Zener conformable a un ensayo de relajación y a uno de creep, predice cada ensayo con los parámetros del otro y compara el producto E(t)·D(t). Los modelos conformables no están en pyRheo: se ajustan con SciPy.</small>
+    <label>Relajación</label>
+    <div class="drop" id="cfdropR" tabindex="0" role="button">Arrastra el archivo de relajación (.xlsx o .csv), o haz clic para elegir</div>
+    <input type="file" id="cffileR" accept=".xlsx,.xls,.csv" hidden>
+    <small id="cfnameR" class="notr"></small>
+    <div id="cfsampRw" hidden><label for="cfsampR">Probeta de relajación</label><select id="cfsampR"></select></div>
+    <label>Creep</label>
+    <div class="drop" id="cfdropC" tabindex="0" role="button">Arrastra el archivo de creep (.xlsx o .csv), o haz clic para elegir</div>
+    <input type="file" id="cffileC" accept=".xlsx,.xls,.csv" hidden>
+    <small id="cfnameC" class="notr"></small>
+    <div id="cfsampCw" hidden><label for="cfsampC">Probeta de creep</label><select id="cfsampC"></select></div>
+    <label for="cftmin">Datos desde t [s]</label><input type="number" id="cftmin" value="10" min="0" step="any">
+    <small>Tiempo contado desde la mitad de la rampa de carga. Los primeros segundos están sesgados por la carga.</small>
+    <div class="row"><button id="cfrun" disabled>Ajustar</button></div>
+    <div id="cfmsg"></div>
+  </section>
+  <div class="stack">
+    <section id="cfres" hidden>
+      <div class="hrow">
+        <h2>Ajustes</h2>
+        <div class="dl"><span>Descargar:</span><button class="ghost sm" id="cfcsv">CSV para Origin</button></div>
+      </div>
+      <div id="cfplotR" style="height:380px"></div>
+      <div id="cfplotC" style="height:380px"></div>
+      <h2 style="margin-top:22px">Comparación de modelos</h2>
+      <div class="scroll" id="cfmetrics"></div>
+      <h2 style="margin-top:22px">Parámetros</h2>
+      <div id="cfparams" class="pcards"></div>
+      <h2 style="margin-top:22px">Error contra α</h2>
+      <div id="cfplotP" style="height:360px"></div>
+      <small>Mejor RMS relativo con α fijo en cada valor y los demás parámetros ajustados. Si el error baja hasta α = 0.01, el mínimo está en la frontera: el modelo solo se parece a los datos acercándose a una ley de potencias. Los puntos marcan el ajuste libre.</small>
+      <div id="cfcross">
+        <h2 style="margin-top:22px">Predicción cruzada</h2>
+        <div id="cfplotX" style="height:360px"></div>
+        <small>(predicción − medido)/medido en cada tiempo. Línea continua: D(t) predicha con los parámetros de relajación; discontinua: E(t) predicha con los de creep.</small>
+        <h2 style="margin-top:22px">Producto E(t)·D(t)</h2>
+        <div id="cfplotE" style="height:360px"></div>
+        <small>Datos: E medida × D medida, con D interpolada en log-log a los tiempos de E. Springpot: sin(απ)/(απ), constante. Conformables: G(t)·J(t) con los parámetros de relajación.</small>
+      </div>
+      <small id="cfnote"></small>
     </section>
   </div>
 </main>
@@ -1284,8 +1331,8 @@ $("pyc").onclick = () => {
 // Pestañas
 function tab(which) {
   const data = which === "fit" || which === "ten";
-  $("vfit").hidden = !data; $("vplt").hidden = which !== "plt"; $("vdie").hidden = which !== "die"; $("vpred").hidden = which !== "pred"; $("vfrac").hidden = which !== "frac"; $("v3d").hidden = which !== "3d"; $("vteo").hidden = which !== "teo";
-  ["fit", "ten", "plt", "die", "pred", "frac", "3d", "teo"].forEach(k => $("tab" + k).classList.toggle("on", k === which));
+  $("vfit").hidden = !data; $("vplt").hidden = which !== "plt"; $("vconf").hidden = which !== "conf"; $("vdie").hidden = which !== "die"; $("vpred").hidden = which !== "pred"; $("vfrac").hidden = which !== "frac"; $("v3d").hidden = which !== "3d"; $("vteo").hidden = which !== "teo";
+  ["fit", "ten", "plt", "die", "pred", "frac", "3d", "conf", "teo"].forEach(k => $("tab" + k).classList.toggle("on", k === which));
   if (data && which !== mode) { saveMode(); mode = which; applyModeUI(); restoreMode(); }
   if (which === "pred") predSetup();
   if (which === "frac") fracSetup();
@@ -1390,7 +1437,7 @@ $("pred").onclick = async () => {
   } catch (e) { perr(e.message); }
   $("pred").disabled = false;
 };
-["fit", "ten", "plt", "die", "pred", "frac", "3d", "teo"].forEach(k => $("tab" + k).onclick = () => tab(k));
+["fit", "ten", "plt", "die", "pred", "frac", "3d", "conf", "teo"].forEach(k => $("tab" + k).onclick = () => tab(k));
 
 // Reporte de errores: formulario de Google en el idioma de la página, con la pestaña y el contexto ya llenados
 // enlaces prellenados (pestaña = la primera opción, contexto = CONTEXTO); las respuestas caen en la hoja «SpringPlot · Reportes de errores»
@@ -1671,6 +1718,129 @@ $("plcsv").onclick = () => {
   L.push("probetas (puntos dibujados)", "probeta,t_s,valor,incluida_en_la_media");
   d.probetas.forEach(p => p.t.forEach((t, i) => L.push([p.nombre, t, p.y[i], p.incluida].join(","))));
   save(L.join("\n") + "\n", "springplot_curvas.csv", "text/csv");
+};
+
+// Pestaña experimental «Conformable»
+const CF = {R:null, C:null, last:null};
+const CFM = ["SpringPot", "ConformableMaxwell", "ConformableZener"];
+const CFC = {SpringPot:COLORS[0], ConformableMaxwell:COLORS[1], ConformableZener:COLORS[2]};
+const CFU = {V:"MPa·s<sup>α</sup>", E:"MPa", E1:"MPa", E2:"MPa", b:"s<sup>−α</sup>", alpha:"", tau:"s", producto_EJ:""};
+const CFS = {V:"V", E:"E", E1:"E<sub>1</sub>", E2:"E<sub>2</sub>", b:"b = 1/(α τ<sup>α</sup>)", alpha:"α", tau:"τ", producto_EJ:"sin(απ)/(απ)"};
+const cfmsg = (h, k = "err") => $("cfmsg").innerHTML = h ? `<div class="msg ${k}">${h}</div>` : "";
+async function cfLoad(which, f) {
+  CF[which] = f; $("cfname" + which).textContent = f.name; cfmsg("");
+  const fd = new FormData(); fd.append("file", f);
+  try {
+    const r = await fetch("/api/preview", {method:"POST", body:fd}), d = await r.json();
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "No se pudo leer el archivo.");
+    const ss = d.samples || [];
+    $("cfsamp" + which).innerHTML = (ss.length > 1 ? `<option value="media">Media de las probetas</option>` : "") + ss.map(x => `<option>${esc(x)}</option>`).join("");
+    $("cfsamp" + which + "w").hidden = ss.length < 2;
+  } catch (e) { cfmsg(esc(e.message)); }
+  $("cfrun").disabled = !(CF.R || CF.C);
+}
+for (const w of ["R", "C"]) {
+  const drop = $("cfdrop" + w), inp = $("cffile" + w);
+  drop.onclick = () => inp.click();
+  drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inp.click(); } };
+  inp.onchange = () => { if (inp.files[0]) cfLoad(w, inp.files[0]); };
+  ["dragover", "dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => {
+    e.preventDefault(); drop.classList.toggle("on", ev === "dragover");
+    if (ev === "drop" && e.dataTransfer.files[0]) cfLoad(w, e.dataTransfer.files[0]);
+  }));
+}
+$("cfrun").onclick = async () => {
+  const tmin = parseFloat($("cftmin").value);
+  if (!(tmin > 0)) return cfmsg("El tiempo mínimo debe ser mayor que 0 s.");
+  const fd = new FormData();
+  if (CF.R) { fd.append("relax", CF.R); fd.append("relax_sample", $("cfsampR").value || "media"); }
+  if (CF.C) { fd.append("creep", CF.C); fd.append("creep_sample", $("cfsampC").value || "media"); }
+  fd.append("t_min", String(tmin));
+  $("cfrun").disabled = true; $("cfrun").textContent = "Ajustando…"; cfmsg("");
+  try {
+    const r = await fetch("/api/conformable", {method:"POST", body:fd}), d = await r.json();
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Error en el ajuste.");
+    CF.last = d; cfShow(d);
+  } catch (e) { cfmsg(esc(e.message)); }
+  $("cfrun").disabled = false; $("cfrun").textContent = "Ajustar";
+};
+const CFT = {relaxation:["Relajación", "E(t) [MPa]"], creep:["Creep", "D(t) [1/MPa]"]};
+function cfShow(d) {
+  const fg = "#17222d", grid = "#d9e1e7", L = {paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:30, r:10}};
+  const A = (t, type) => ({title:t, type, color:fg, gridcolor:grid});
+  $("cfres").hidden = false;
+  for (const [test, id] of [["relaxation", "cfplotR"], ["creep", "cfplotC"]]) {
+    const T = d[test];
+    $(id).hidden = !T;
+    if (!T) continue;
+    const tr = [{x:T.t, y:T.y, mode:"markers", name:T.muestra === "media" ? `Datos (media de ${T.probetas.length})` : `Datos (${T.muestra})`,
+      marker:{size:6, color:fg}, error_y:T.sd.some(v => v !== null) ? {type:"data", array:T.sd, color:"#8a96a0", thickness:1} : undefined}];
+    T.fits.filter(f => !f.error).forEach(f => tr.push({x:T.curva_t, y:f.curva, mode:"lines", name:f.nombre + (f.avisos.length ? " ⚠" : ""), line:{color:CFC[f.model], width:2.4}}));
+    Plotly.react(id, tr, withLegend(id, tr, {...L, title:{text:CFT[test][0], font:{size:15}}, xaxis:A("t [s]", "log"), yaxis:A(CFT[test][1], "log")}, 340), {responsive:true}).then(() => fitLegend(id));
+  }
+  const rows = [];
+  for (const test of ["relaxation", "creep"]) (d[test]?.fits || []).forEach(f => rows.push(f.error ? `<tr><td>${CFT[test][0]}</td><td>${esc(f.nombre)}</td><td colspan="6">${esc(f.error)}</td></tr>` :
+    `<tr><td>${CFT[test][0]}</td><td>${esc(f.nombre)}${f.avisos.length ? " ⚠" : ""}</td><td>${f.k}</td><td>${fmt(f.rms_pct)}</td><td>${r2f(f.r2)}</td><td>${r2f(f.r2_log)}</td><td>${fmt(f.bic)}</td><td>${fmt(f.delta_bic)}</td></tr>`));
+  $("cfmetrics").innerHTML = `<table><tr><th>Ensayo</th><th>Modelo</th><th>k</th><th>RMS [%]</th><th>R²</th><th>R² log</th><th>BIC</th><th>ΔBIC</th></tr>${rows.join("")}</table>`;
+  const ci = u => u && u.inf != null && u.sup != null ? `${fmt(u.inf)} – ${fmt(u.sup)}` : "no determinado";
+  const prow = (k, u, der) => `<tr><td>${CFS[k] || esc(k)}</td><td>${fmt(u.valor)}</td><td>${ci(u)}${u.determinado ? "" : " ⚠"}</td><td>${CFU[k] ?? ""}</td><td>${der ? "derivado" : ""}</td></tr>`;
+  $("cfparams").innerHTML = ["relaxation", "creep"].filter(t => d[t]).flatMap(test => d[test].fits.filter(f => !f.error).map(f =>
+    `<div class="pcard" style="--c:${CFC[f.model]}"><h3>${esc(f.nombre)} · ${CFT[test][0]} <small>RMS ${fmt(f.rms_pct)} % · BIC ${fmt(f.bic)}</small></h3>` +
+    `<table><tr><th>Parámetro</th><th>Valor</th><th>IC 95 %</th><th>Unidad</th><th></th></tr>` +
+    Object.keys(f.params).map(k => prow(k, f.incertidumbre[k], false)).join("") + Object.entries(f.derivados || {}).map(([k, u]) => prow(k, u, true)).join("") + `</table>` +
+    f.avisos.map(a => `<div class="msg err" style="margin-top:8px"><span>⚠ ${esc(a)}</span></div>`).join("") + `</div>`)).join("");
+  const ptr = [];
+  for (const test of ["relaxation", "creep"]) {
+    const T = d[test]; if (!T) continue;
+    for (const m of CFM.slice(1)) {
+      const nm = (T.fits.find(f => f.model === m) || {}).nombre || m, dash = test === "creep" ? "dash" : "solid";
+      ptr.push({x:T.perfil.alpha, y:T.perfil[m], mode:"lines+markers", name:`${nm} · ${CFT[test][0]}`, line:{color:CFC[m], dash, width:2}, marker:{size:5, color:CFC[m]}});
+      const f = T.fits.find(f => f.model === m && !f.error);
+      if (f) ptr.push({x:[f.params.alpha], y:[f.rms_pct], mode:"markers", showlegend:false, marker:{size:11, color:CFC[m], symbol:test === "creep" ? "diamond-open" : "circle-open", line:{width:2}}, hovertemplate:"ajuste libre<extra></extra>"});
+    }
+  }
+  Plotly.react("cfplotP", ptr, withLegend("cfplotP", ptr, {...L, margin:{t:10, r:10}, xaxis:A("α", "linear"), yaxis:A("RMS [%]", "log")}, 320), {responsive:true}).then(() => fitLegend("cfplotP"));
+  $("cfcross").hidden = !d.cruzada;
+  if (d.cruzada) {
+    const xtr = [];
+    for (const m of CFM) {
+      const nm = (d.relaxation.fits.find(f => f.model === m) || {}).nombre || m, a = d.cruzada.creep_desde_relajacion[m], b = d.cruzada.relajacion_desde_creep[m];
+      if (a) xtr.push({x:d.creep.t, y:a.error_pct, mode:"lines+markers", name:`${nm}: D desde relajación`, line:{color:CFC[m], width:2}, marker:{size:4, color:CFC[m]}});
+      if (b) xtr.push({x:d.relaxation.t, y:b.error_pct, mode:"lines+markers", name:`${nm}: E desde creep`, line:{color:CFC[m], width:2, dash:"dash"}, marker:{size:4, color:CFC[m]}});
+    }
+    Plotly.react("cfplotX", xtr, withLegend("cfplotX", xtr, {...L, margin:{t:10, r:10}, xaxis:A("t [s]", "log"), yaxis:{...A("Error [%]", "linear"), zeroline:true, zerolinecolor:fg}}, 320), {responsive:true}).then(() => fitLegend("cfplotX"));
+    const P = d.producto, etr = [{x:P.t, y:P.ed, mode:"markers", name:"E·D medido", marker:{size:6, color:fg}}];
+    for (const m of CFM) if (P.modelos[m]) etr.push({x:P.t_modelo, y:P.modelos[m], mode:"lines", name:(d.relaxation.fits.find(f => f.model === m) || {}).nombre || m, line:{color:CFC[m], width:2.4}});
+    Plotly.react("cfplotE", etr, withLegend("cfplotE", etr, {...L, margin:{t:10, r:10}, xaxis:A("t [s]", "log"), yaxis:A("E(t)·D(t) [−]", "linear")}, 320), {responsive:true}).then(() => fitLegend("cfplotE"));
+  }
+  $("cfnote").innerHTML = d.notas.map(n => `<span>${esc(n)}</span>`).join(" ");
+}
+// CSV en columnas, con nombre y unidad en las dos primeras filas (Long Name y Units de Origin)
+$("cfcsv").onclick = () => {
+  const d = CF.last; if (!d) return;
+  const cols = [], add = (name, unit, v) => cols.push([name, unit, ...(v || [])]);
+  const short = {SpringPot:"springpot", ConformableMaxwell:"Maxwell_conf", ConformableZener:"Zener_conf"};
+  for (const [test, q, u] of [["relaxation", "E", "MPa"], ["creep", "D", "1/MPa"]]) {
+    const T = d[test]; if (!T) continue;
+    const tag = test === "relaxation" ? "relajacion" : "creep";
+    add(`t_${tag}`, "s", T.t); add(`${q}_medida`, u, T.y); add(`${q}_DE`, u, T.sd);
+    add(`t_modelo_${tag}`, "s", T.curva_t);
+    T.fits.filter(f => !f.error).forEach(f => add(`${q}_${short[f.model]}`, u, f.curva));
+    add(`alpha_perfil_${tag}`, "-", T.perfil.alpha);
+    CFM.slice(1).forEach(m => add(`RMS_${short[m]}_${tag}`, "%", T.perfil[m]));
+  }
+  if (d.cruzada) {
+    add("t_creep_cruzada", "s", d.creep.t);
+    CFM.forEach(m => { const a = d.cruzada.creep_desde_relajacion[m]; if (a) { add(`D_pred_${short[m]}`, "1/MPa", a.pred); add(`error_D_${short[m]}`, "%", a.error_pct); } });
+    add("t_relajacion_cruzada", "s", d.relaxation.t);
+    CFM.forEach(m => { const b = d.cruzada.relajacion_desde_creep[m]; if (b) { add(`E_pred_${short[m]}`, "MPa", b.pred); add(`error_E_${short[m]}`, "%", b.error_pct); } });
+    add("t_ED", "s", d.producto.t); add("ED_medido", "-", d.producto.ed);
+    add("t_modelo_ED", "s", d.producto.t_modelo);
+    CFM.forEach(m => { if (d.producto.modelos[m]) add(`ED_${short[m]}`, "-", d.producto.modelos[m]); });
+  }
+  const n = Math.max(...cols.map(c => c.length)), L = [];
+  for (let i = 0; i < n; i++) L.push(cols.map(c => c[i] ?? "").join(","));
+  save(L.join("\n") + "\n", "springplot_conformable.csv", "text/csv");
 };
 
 // Pestaña «Orden fraccionario»: curva del modelo con E, τ y α dados
