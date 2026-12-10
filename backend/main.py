@@ -875,7 +875,7 @@ def plot_data(file: UploadFile = File(...), sheet: str = Form(""), var: str = Fo
 
 
 # Pestaña experimental «Conformable»
-CONF_MODELS = ("SpringPot", "ConformableMaxwell", "ConformableZener")
+CONF_MODELS = ("SpringPot", "ConformableMaxwell", "ConformableKelvinVoigt", "ConformableZener")
 CONF_PER_DEC = 15  # intervalos logarítmicos por década
 
 
@@ -921,16 +921,18 @@ def conf_series(tb, test, sample, t_min):
 
 
 def _conf_test(test, t, y, sd, labels, sample):
-    fits = [engine.fit_conformable(test, m, t, y) for m in CONF_MODELS]
+    models = [m for m in CONF_MODELS if test in engine.CONF_TESTS[m]]
+    fits = [engine.fit_conformable(test, m, t, y) for m in models]
     grid = np.logspace(np.log10(t.min()), np.log10(t.max()), 200)
     for r in fits:
         if "error" not in r:
             r["curva"] = _nums(engine.conf_eval(test, r["model"], r["params"], grid))
     ok = [r for r in fits if "error" not in r]
-    best = min((r["bic"] for r in ok), default=0.0)
-    for r in ok:
-        r["delta_bic"] = r["bic"] - best
-    perfil = {m: engine.conf_profile(test, m, t, y) for m in CONF_MODELS[1:]}
+    for crit in ("aicc", "bic"):
+        vals = [r[crit] for r in ok if r[crit] is not None]
+        for r in ok:
+            r["delta_" + crit] = r[crit] - min(vals) if r[crit] is not None and vals else None
+    perfil = {m: engine.conf_profile(test, m, t, y) for m in models if m != "SpringPot"}
     return {"t": _nums(t), "y": _nums(y), "sd": _nums(sd), "probetas": labels, "muestra": sample, "fits": fits,
             "curva_t": _nums(grid), "perfil": {"alpha": list(engine.CONF_PROFILE), **perfil}}
 
@@ -939,7 +941,7 @@ def _conf_test(test, t, y, sd, labels, sample):
 def conformable(relax: Optional[UploadFile] = File(None), creep: Optional[UploadFile] = File(None),
                 relax_sheet: str = Form(""), creep_sheet: str = Form(""), relax_sample: str = Form("media"),
                 creep_sample: str = Form("media"), t_min: str = Form("10")):
-    """Springpot, Maxwell y Zener conformables en relajación y creep, predicción cruzada y producto E·D."""
+    """Springpot y modelos conformables en relajación y creep, predicción cruzada y producto E·D."""
     try:
         tmin = float(t_min)
     except ValueError:
@@ -967,39 +969,35 @@ def conformable(relax: Optional[UploadFile] = File(None), creep: Optional[Upload
                      "hoja": tb["sheet"], "todas": list(tb["all"])}
     R, C = out.get("relaxation"), out.get("creep")
     if R and C:
+        # Cada ensayo se ajusta solo; la predicción usa los parámetros del otro
         tr, yr = np.array(R["t"], float), np.array(R["y"], float)
         tc, yc = np.array(C["t"], float), np.array(C["y"], float)
         pr = {r["model"]: r["params"] for r in R["fits"] if "error" not in r}
         pc = {r["model"]: r["params"] for r in C["fits"] if "error" not in r}
-        cruz = {"creep_desde_relajacion": {}, "relajacion_desde_creep": {}}
+        cruz = {"creep_desde_relajacion": {}, "relajacion_desde_creep": {}, "curva_t": C["curva_t"]}
         for m in CONF_MODELS:
             if m in pr:
                 pred = engine.conf_eval("creep", m, pr[m], tc)
-                cruz["creep_desde_relajacion"][m] = {"pred": _nums(pred), "error_pct": _nums((pred / yc - 1) * 100)}
-            if m in pc:
+                cruz["creep_desde_relajacion"][m] = {
+                    "pred": _nums(pred), "error_pct": _nums((pred / yc - 1) * 100), **engine.conf_cross(pred, yc),
+                    "curva": _nums(engine.conf_eval("creep", m, pr[m], np.array(C["curva_t"], float)))}
+            if m in pc and "relaxation" in engine.CONF_TESTS[m]:
                 pred = engine.conf_eval("relaxation", m, pc[m], tr)
-                cruz["relajacion_desde_creep"][m] = {"pred": _nums(pred), "error_pct": _nums((pred / yr - 1) * 100)}
+                cruz["relajacion_desde_creep"][m] = {"pred": _nums(pred), "error_pct": _nums((pred / yr - 1) * 100),
+                                                     **engine.conf_cross(pred, yr)}
         out["cruzada"] = cruz
         both = (tr >= tc.min()) & (tr <= tc.max())
         ted = tr[both]
         ed = yr[both] * np.exp(np.interp(np.log(ted), np.log(tc), np.log(yc)))  # D interpolada en log-log
         grid = np.array(R["curva_t"], float)
-        prod = {}
-        for m in CONF_MODELS:
-            if m not in pr:
-                continue
-            if m == "SpringPot":
-                a = pr[m]["alpha"]
-                prod[m] = _nums(np.full(len(grid), np.sin(np.pi * a) / (np.pi * a)))
-            else:
-                prod[m] = _nums(engine.conf_eval("relaxation", m, pr[m], grid) * engine.conf_eval("creep", m, pr[m], grid))
-        out["producto"] = {"t": _nums(ted), "ed": _nums(ed), "t_modelo": _nums(grid), "modelos": prod}
+        out["producto"] = {"t": _nums(ted), "ed": _nums(ed), "t_modelo": _nums(grid),
+                           "modelos": {m: _nums(engine.conf_product(m, pr[m], grid)) for m in CONF_MODELS if m in pr}}
     notas += [f"Tiempo desde la mitad de la rampa de carga, datos desde {tmin:g} s, promediados en {CONF_PER_DEC} intervalos "
               "logarítmicos por década; con «media», media de las probetas en el tiempo que comparten.",
-              "Ajuste con residuo relativo (dato − modelo)/dato, 30 arranques aleatorios, 0.01 ≤ α ≤ 1 y módulos > 0. "
-              "BIC = n ln(RSS/n) + k ln n con el RSS relativo.",
-              "Modelos conformables según Mechanics of Time-Dependent Materials (doi:10.1007/s11043-023-09642-8): "
-              "τ y α solo aparecen como b = 1/(α τ^α), así que se ajusta b y τ = (α b)^(−1/α) es un derivado.",
+              "Ajuste con residuo relativo (dato − modelo)/dato, 12 arranques (τ0 = 1, 1e2, 1e4 y 1e7 s por α0 = 0.05, 0.2 y "
+              "0.5), módulos y τ en escala logarítmica, 1e-6 ≤ τ ≤ 1e12 s y 0.003 ≤ α ≤ 0.997. IC 95 % = ±1.96 EE con "
+              "s²(JᵀJ)⁻¹. AICc y BIC con la suma de cuadrados relativa.",
+              "El C-Kelvin-Voigt no relaja (E constante para t > 0): solo se ajusta en creep.",
               "Pestaña experimental: estos modelos y su ajuste no están normados por ASTM."]
     out["notas"] = notas
     return out

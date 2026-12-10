@@ -892,86 +892,129 @@ def run_fit(test, x, ys, models, w=None, x_all=None, ys_all=None):
     return out
 
 
-# Modelos de derivada conformable (Mechanics of Time-Dependent Materials, doi:10.1007/s11043-023-09642-8).
-# No están en pyRheo: se ajustan aquí con SciPy, aparte del flujo de pyRheo. tau y alpha solo aparecen juntos como
-# b = 1/(alpha tau^alpha), así que se ajusta b y tau = (alpha b)^(-1/alpha) se reporta como derivado.
-CONF_ALPHA_MIN = 0.01
-CONF_STARTS = 30
-CONF_PARAMS = {"SpringPot": ("V", "alpha"), "ConformableMaxwell": ("E", "b", "alpha"),
-               "ConformableZener": ("E1", "E2", "b", "alpha")}
-CONF_LABEL = {"SpringPot": "Springpot", "ConformableMaxwell": "Maxwell conformable", "ConformableZener": "Zener conformable"}
-CONF_PROFILE = (0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 1.0)  # alpha fijos del perfil de RMS
+# Modelos de derivada conformable, resueltos como el modelo clásico en el tiempo reparametrizado u = t^alpha/alpha
+# (T_alpha f = t^(1-alpha) f' = df/du). Con x = (t/tau)^alpha, tau absorbe el 1/alpha y la viscosidad, y E(t) y D(t)
+# usan el mismo juego de parámetros. La D(t) del Maxwell difiere de la de Kachhia y Gosai (2023, Mech Time-Depend
+# Mater, doi:10.1007/s11043-023-09642-8) en el factor Gamma(1 + 1/alpha). No están en pyRheo: se ajustan con SciPy.
+CONF_ALPHA = (0.003, 0.997)  # cotas de alpha
+CONF_TAU = (1e-6, 1e12)  # cotas de tau [s]
+CONF_TAU0 = (1.0, 1e2, 1e4, 1e7)  # arranques de tau [s]
+CONF_ALPHA0 = (0.05, 0.2, 0.5)  # arranques de alpha
+CONF_EDGE = 0.01  # distancia máxima en log a una cota para marcar el parámetro "en cota"
+CONF_Z = 1.96
+CONF_PARAMS = {"SpringPot": ("V", "alpha"), "ConformableMaxwell": ("E", "tau", "alpha"),
+               "ConformableKelvinVoigt": ("E", "tau", "alpha"), "ConformableZener": ("E_inf", "E1", "tau", "alpha")}
+CONF_LABEL = {"SpringPot": "Springpot", "ConformableMaxwell": "C-Maxwell", "ConformableKelvinVoigt": "C-Kelvin-Voigt",
+              "ConformableZener": "C-Zener"}
+CONF_SYMBOL = {"V": "V", "E": "E", "E_inf": "E∞", "E1": "E1", "tau": "τ", "alpha": "α"}
+CONF_TESTS = {"SpringPot": ("relaxation", "creep"), "ConformableMaxwell": ("relaxation", "creep"),
+              "ConformableKelvinVoigt": ("creep",), "ConformableZener": ("relaxation", "creep")}
+CONF_PROFILE = (0.003, 0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 0.997)  # alpha fijos del perfil de RMS
 
 
 def conf_eval(test, model, p, t):
-    """G(t) en relajación o J(t) en creep."""
+    """E(t) en relajación o D(t) en creep, con x = (t/tau)^alpha."""
     t = np.asarray(t, float)
     a = p["alpha"]
     with np.errstate(all="ignore"):
         if model == "SpringPot":
             return p["V"] * t ** -a / _gamma(1 - a) if test == "relaxation" else t ** a / (p["V"] * _gamma(1 + a))
-        x = p["b"] * t ** a  # t^alpha / (alpha tau^alpha)
+        x = (t / p["tau"]) ** a
         if model == "ConformableMaxwell":
-            return p["E"] * np.exp(-x) if test == "relaxation" else (1 + x / _gamma(1 + 1 / a)) / p["E"]
-        E1, E2 = p["E1"], p["E2"]
+            return p["E"] * np.exp(-x) if test == "relaxation" else (1 + x) / p["E"]
+        if model == "ConformableKelvinVoigt":  # no relaja: E constante para t > 0
+            return np.full(t.shape, p["E"]) if test == "relaxation" else (1 - np.exp(-x)) / p["E"]
+        Ei, E1 = p["E_inf"], p["E1"]
+        E0 = Ei + E1
         if test == "relaxation":
-            return E1 + E2 * np.exp(-x)
-        return 1 / E1 - E2 / (E1 * (E1 + E2)) * np.exp(-E1 / (E1 + E2) * x)
+            return Ei + E1 * np.exp(-x)
+        return 1 / Ei - E1 / (Ei * E0) * np.exp(-x * Ei / E0)  # (t/tau_c)^alpha = x E_inf/E0
 
 
-def conf_tau(p):
+def conf_tau_c(p):
+    """tau_c = tau (E0/E_inf)^(1/alpha) del C-Zener; inf si desborda."""
     with np.errstate(all="ignore"):
-        return float((p["alpha"] * p["b"]) ** (-1 / p["alpha"]))
+        lg = np.log(p["tau"]) + np.log((p["E_inf"] + p["E1"]) / p["E_inf"]) / p["alpha"]
+    return float(np.exp(lg)) if lg < 700 else float("inf")
 
 
-def conf_saos_maxwell(p, w):
-    """G' y G'' del Maxwell conformable tal como vienen en el artículo, con (w tau^alpha)^2 en G'.
-    Nota: w tau^alpha solo es adimensional con alpha = 1."""
-    z = np.asarray(w, float) * conf_tau(p) ** p["alpha"]
-    return p["E"] * z ** 2 / (1 + z ** 2), p["E"] * z / (1 + z ** 2)
+def conf_product(model, p, t):
+    """E(t)·D(t) con un solo juego de parámetros."""
+    t = np.asarray(t, float)
+    if model == "SpringPot":
+        a = p["alpha"]
+        return np.full(t.shape, np.sin(np.pi * a) / (np.pi * a))
+    if model == "ConformableMaxwell":
+        with np.errstate(all="ignore"):
+            x = (t / p["tau"]) ** p["alpha"]
+            return np.exp(-x) * (1 + x)
+    return conf_eval("relaxation", model, p, t) * conf_eval("creep", model, p, t)
 
 
-def _conf_resid(test, model, t, y):
-    def f(p):
-        r = (y - conf_eval(test, model, p, t)) / y
-        return np.where(np.isfinite(r), r, 1e3)
-    return f
+def conf_cross(pred, meas):
+    """Error RMS relativo y sesgo medio (%) de una predicción."""
+    q = np.asarray(pred, float) / np.asarray(meas, float) - 1
+    q = q[np.isfinite(q)]
+    if not len(q):
+        return {"rms_pct": None, "sesgo_pct": None}
+    return {"rms_pct": float(100 * np.sqrt(np.mean(q ** 2))), "sesgo_pct": float(100 * np.mean(q))}
 
 
-def _conf_lsq(test, model, t, y, rng, n_starts, alpha=None, prev=None):
-    """Mejor de n_starts arranques aleatorios (en log), más prev si se da. Con alpha dado, alpha queda fijo."""
+def _conf_rel(y, yh):
+    r = (y - yh) / y
+    return np.where(np.isfinite(r), r, 1e3)
+
+
+def _conf_space(model, alpha=None):
+    """Nombres libres, cotas en el espacio de ajuste (log para positivos, lineal para alpha) y conversión a dict."""
     names = [n for n in CONF_PARAMS[model] if not (alpha is not None and n == "alpha")]
-    scale = float(np.mean(y)) if test == "relaxation" else 1 / float(np.mean(y))
-    res_p = _conf_resid(test, model, t, y)
-    to_p = lambda th: {**{n: (float(v) if n == "alpha" else float(np.exp(v))) for n, v in zip(names, th)},
-                       **({"alpha": alpha} if alpha is not None else {})}
-    hi_a = 0.999 if model == "SpringPot" else 1.0
-    lb = [CONF_ALPHA_MIN if n == "alpha" else -np.inf for n in names]
-    ub = [hi_a if n == "alpha" else np.inf for n in names]
+    lb = [CONF_ALPHA[0] if n == "alpha" else np.log(CONF_TAU[0]) if n == "tau" else -np.inf for n in names]
+    ub = [CONF_ALPHA[1] if n == "alpha" else np.log(CONF_TAU[1]) if n == "tau" else np.inf for n in names]
+
+    def to_p(th):
+        p = {n: (float(v) if n == "alpha" else float(np.exp(v))) for n, v in zip(names, th)}
+        if alpha is not None:
+            p["alpha"] = float(alpha)
+        return p
+    return names, np.array(lb), np.array(ub), to_p
+
+
+def _conf_guess(test, model, t, y, a0, tau0):
+    """Valores iniciales de los módulos a partir de los datos."""
+    if model == "SpringPot":
+        V = y[0] * t[0] ** a0 * _gamma(1 - a0) if test == "relaxation" else t[0] ** a0 / (y[0] * _gamma(1 + a0))
+        return {"V": V, "alpha": a0}
+    first, last = (y[0], y[-1]) if test == "relaxation" else (1 / y[0], 1 / y[-1])  # módulo inicial y final
+    if model == "ConformableMaxwell":
+        return {"E": first, "tau": tau0, "alpha": a0}
+    if model == "ConformableKelvinVoigt":
+        return {"E": last, "tau": tau0, "alpha": a0}
+    Ei = min(first, last)
+    return {"E_inf": Ei, "E1": max(abs(first - last), 0.1 * Ei), "tau": tau0, "alpha": a0}
+
+
+def _conf_lsq(test, model, t, y, alpha=None, prev=None):
+    """Mejor de los arranques tau0 x alpha0 (más prev si se da) por mínimos cuadrados con cotas.
+    Con alpha dado, alpha queda fijo."""
+    names, lb, ub, to_p = _conf_space(model, alpha)
+    res = lambda th: _conf_rel(y, conf_eval(test, model, to_p(th), t))
+    starts = []
+    for a0 in ((alpha,) if alpha is not None else CONF_ALPHA0):
+        for tau0 in (CONF_TAU0 if "tau" in CONF_PARAMS[model] else (None,)):
+            g = _conf_guess(test, model, t, y, a0, tau0)
+            starts.append([g[n] if n == "alpha" else np.log(g[n]) for n in names])
+    if prev is not None:
+        starts.append([prev[n] if n == "alpha" else np.log(prev[n]) for n in names])
+    lo_in = np.where(np.isfinite(lb), lb + 1e-9, lb)
+    hi_in = np.where(np.isfinite(ub), ub - 1e-9, ub)
     best = None
-    for i in range(n_starts + (prev is not None)):
-        if i == n_starts:  # arranque desde la solución anterior
-            th = [np.clip(prev[n], CONF_ALPHA_MIN, hi_a) if n == "alpha" else np.log(prev[n]) for n in names]
-            r = None
-            try:
-                with np.errstate(all="ignore"):
-                    r = least_squares(lambda v: res_p(to_p(v)), th, bounds=(lb, ub), x_scale="jac", max_nfev=2000)
-            except Exception:
-                pass
-            if r is not None and np.isfinite(r.cost) and (best is None or r.cost < best.cost):
-                best = r
+    for th in starts:
+        th = np.clip(np.asarray(th, float), lo_in, hi_in)
+        if not np.all(np.isfinite(th)):
             continue
-        th = []
-        for n in names:
-            if n == "alpha":
-                th.append(rng.uniform(0.02, 0.98 if model != "SpringPot" else 0.9))
-            elif n == "b":
-                th.append(np.log(10 ** rng.uniform(-4, 2)))
-            else:
-                th.append(np.log(scale * 10 ** rng.uniform(-1, 1)))
         try:
             with np.errstate(all="ignore"):
-                r = least_squares(lambda v: res_p(to_p(v)), th, bounds=(lb, ub), x_scale="jac", max_nfev=2000)
+                r = least_squares(res, th, bounds=(lb, ub), x_scale="jac", max_nfev=3000)
         except Exception:
             continue
         if np.isfinite(r.cost) and (best is None or r.cost < best.cost):
@@ -983,58 +1026,110 @@ def _finite(v):
     return float(v) if v is not None and np.isfinite(v) else None
 
 
-def fit_conformable(test, model, t, y, seed=0, n_starts=CONF_STARTS):
-    """Ajuste con residuo relativo (y - yhat)/y, alpha en [0.01, 1] y módulos > 0."""
+def _conf_bound(n, v):
+    """"inferior", "superior" o None según la distancia en log a la cota del parámetro."""
+    b = CONF_ALPHA if n == "alpha" else CONF_TAU if n == "tau" else None
+    if b is None:
+        return None
+    if abs(np.log(v / b[0])) < CONF_EDGE:
+        return "inferior"
+    if abs(np.log(v / b[1])) < CONF_EDGE:
+        return "superior"
+    return None
+
+
+def _conf_se(names, p, res):
+    """Error estándar lineal de cada parámetro con s^2 (J^T J)^-1; J en log para positivos y lineal para alpha.
+    Las direcciones con autovalor ~ 0 tienen varianza infinita."""
+    th0 = np.array([p[n] if n == "alpha" else np.log(p[n]) for n in names], float)
+    r0 = res(th0)
+    n, k = len(r0), len(names)
+    J = np.empty((n, k))
+    for j in range(k):
+        h = 1e-6 if names[j] == "alpha" else 1e-5
+        tp, tm = th0.copy(), th0.copy()
+        tp[j] += h
+        tm[j] -= h
+        J[:, j] = (res(tp) - res(tm)) / (2 * h)
+    s2 = float(r0 @ r0) / max(n - k, 1)
+    se = np.full(k, np.inf)
+    with np.errstate(all="ignore"):
+        if np.all(np.isfinite(J)):
+            lam, vec = np.linalg.eigh(J.T @ J)
+            null = lam <= 1e-12 * max(lam.max(), 1e-300)
+            cov = s2 * (vec[:, ~null] / lam[~null]) @ vec[:, ~null].T
+            null_par = np.array([np.any(vec[j, null] ** 2 > 1e-6) for j in range(k)])
+            se = np.where(null_par, np.inf, np.sqrt(np.abs(np.diag(cov))))
+    return {nm: (float(se[j]) if nm == "alpha" else float(p[nm] * se[j])) for j, nm in enumerate(names)}
+
+
+def fit_conformable(test, model, t, y):
+    """Ajuste con residuo relativo (y - yhat)/y, módulos y tau en log, tau en [1e-6, 1e12] s y alpha en
+    [0.003, 0.997]. IC 95 % = ±1.96 EE; cada parámetro se marca "en cota" o "no determinado"."""
     t, y = np.asarray(t, float), np.asarray(y, float)
-    rng = np.random.default_rng(seed)
-    p, _ = _conf_lsq(test, model, t, y, rng, n_starts)
+    base = {"model": model, "nombre": CONF_LABEL[model]}
+    if test not in CONF_TESTS[model]:
+        return {**base, "error": "El C-Kelvin-Voigt no relaja (E constante para t > 0): solo se ajusta en creep."}
+    p, _ = _conf_lsq(test, model, t, y)
     if p is None:
-        return {"model": model, "nombre": CONF_LABEL[model], "error": "El ajuste no convergió."}
-    names = CONF_PARAMS[model]
-    res_p = _conf_resid(test, model, t, y)
-    r = res_p(p)
-    n, k = len(y), len(names)
+        return {**base, "error": "El ajuste no convergió."}
+    names, _, _, to_p = _conf_space(model)
+    res = lambda th: _conf_rel(y, conf_eval(test, model, to_p(th), t))
     yh = conf_eval(test, model, p, t)
-    rss = float(r @ r)
+    r = _conf_rel(y, yh)
+    n, k = len(y), len(names)
+    sse = float(r @ r)
     r2 = 1 - float(np.sum((y - yh) ** 2) / np.sum((y - y.mean()) ** 2))
     with np.errstate(all="ignore"):
         ly, lyh = np.log(y), np.log(yh)
-    r2l = 1 - float(np.sum((ly - lyh) ** 2) / np.sum((ly - ly.mean()) ** 2))
-    with np.errstate(all="ignore"):
-        unc, extra = _ci(list(names), [n_ == "alpha" for n_ in names], [p[n_] for n_ in names], res_p)
-    avisos = []
-    at_min = p["alpha"] <= CONF_ALPHA_MIN * 1.001
-    if at_min:
-        unc["alpha"]["determinado"] = False
-        avisos.append(f"α quedó en el límite inferior ({CONF_ALPHA_MIN:g}): el modelo solo reproduce los datos acercándose a "
-                      "una ley de potencias (α → 0 con b → ∞), así que el mínimo está en la frontera y τ no tiene "
-                      "significado físico.")
+        r2l = 1 - float(np.sum((ly - lyh) ** 2) / np.sum((ly - ly.mean()) ** 2))
+    se = _conf_se(names, p, res)
+    unc, avisos, nodet = {}, [], []
+    for nm in names:
+        v, hw = p[nm], CONF_Z * se[nm]
+        cota = _conf_bound(nm, v)
+        det = bool(np.isfinite(hw) and hw <= (0.1 if nm == "alpha" else v))
+        unc[nm] = {"valor": v, "inf": _finite(v - hw), "sup": _finite(v + hw), "error_estandar": _finite(se[nm]),
+                   "en_cota": cota, "determinado": det}
+        if not det:
+            nodet.append(CONF_SYMBOL[nm])
+        if cota and nm == "alpha" and cota == "inferior":
+            avisos.append(f"α quedó en la cota inferior ({CONF_ALPHA[0]:g}): el modelo solo reproduce los datos "
+                          "acercándose a una ley de potencias (α → 0), así que el mínimo está en la frontera y τ no "
+                          "tiene significado físico.")
+        elif cota and nm == "tau" and cota == "inferior":
+            avisos.append(f"τ quedó en la cota inferior ({CONF_TAU[0]:g} s): el modelo se acerca a una ley de potencias "
+                          "(τ → 0), así que el mínimo está en la frontera y τ no tiene significado físico.")
+        elif cota:
+            b = (CONF_ALPHA if nm == "alpha" else CONF_TAU)[cota == "superior"]
+            avisos.append(f"{CONF_SYMBOL[nm]} quedó en la cota {cota} ({b:g}{' s' if nm == 'tau' else ''}).")
+    if nodet:
+        avisos.append(f"No determinado por los datos (IC 95 % mayor que el 100 % del valor, o que ±0.1 en α): "
+                      f"{', '.join(nodet)}.")
+    nv = lambda v: {"valor": _finite(v), "inf": None, "sup": None, "error_estandar": None, "en_cota": None,
+                    "determinado": True}
     der = {}
-    if "b" in p:
-        with np.errstate(all="ignore"):
-            der["tau"] = _delta(conf_tau, extra)
-        if at_min:
-            der["tau"]["determinado"] = False
-        if not der["tau"]["determinado"] and not at_min:
-            avisos.append("τ no queda determinado por los datos (IC 95 % mayor que un factor de 2).")
     if model == "SpringPot":
-        der["producto_EJ"] = {"valor": float(np.sin(np.pi * p["alpha"]) / (np.pi * p["alpha"])), "inf": None, "sup": None,
-                              "determinado": True}
-    clean = lambda d: {kk: {**u, "valor": _finite(u["valor"]), "inf": _finite(u.get("inf")), "sup": _finite(u.get("sup")),
-                            "error_estandar": _finite(u.get("error_estandar"))} for kk, u in d.items()}
-    return {"model": model, "nombre": CONF_LABEL[model], "params": {n_: float(p[n_]) for n_ in names},
-            "incertidumbre": clean(unc), "derivados": clean(der), "avisos": avisos, "alpha_en_limite": bool(at_min),
-            "rms_pct": float(np.sqrt(rss / n) * 100), "r2": r2, "r2_log": r2l, "k": k, "n": n,
-            "bic": float(n * np.log(rss / n) + k * np.log(n)), "residuo_pct": (r * 100).tolist()}
+        der["producto_EJ"] = nv(np.sin(np.pi * p["alpha"]) / (np.pi * p["alpha"]))
+    if model == "ConformableZener":
+        der["E0"] = nv(p["E_inf"] + p["E1"])
+        der["tau_c"] = nv(conf_tau_c(p))
+    aicc = n * np.log(sse / n) + 2 * k + (2 * k * (k + 1) / (n - k - 1) if n - k - 1 > 0 else np.inf)
+    return {**base, "params": {nm: float(p[nm]) for nm in names}, "incertidumbre": unc, "derivados": der,
+            "avisos": avisos, "en_cota": [CONF_SYMBOL[nm] for nm in names if unc[nm]["en_cota"]],
+            "no_determinados": nodet, "rms_pct": float(np.sqrt(sse / n) * 100), "r2": r2, "r2_log": _finite(r2l),
+            "k": k, "n": n, "aicc": _finite(aicc), "bic": float(n * np.log(sse / n) + k * np.log(n)),
+            "residuo_pct": (r * 100).tolist()}
 
 
-def conf_profile(test, model, t, y, seed=0, n_starts=8):
+def conf_profile(test, model, t, y):
     """RMS relativo (%) del mejor ajuste con alpha fijo en cada valor de CONF_PROFILE."""
+    if test not in CONF_TESTS[model]:
+        return None
     t, y = np.asarray(t, float), np.asarray(y, float)
-    rng = np.random.default_rng(seed)
     out, prev = [], None
     for a in CONF_PROFILE:
-        p, r = _conf_lsq(test, model, t, y, rng, n_starts, alpha=a, prev=prev)
+        p, r = _conf_lsq(test, model, t, y, alpha=a, prev=prev)
         prev = p or prev
         out.append(float(np.sqrt(2 * r.cost / len(y)) * 100) if r is not None else None)
     return out
