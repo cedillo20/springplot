@@ -8,6 +8,7 @@ En línea: https://springplot.up.railway.app
 
 - **Ajuste de datos**: ajusta modelos de pyRheo a creep, relajación, SAOS o flujo estacionario. Muestra parámetros, intervalos de confianza, R², residuos y el modelo recomendado. Los parámetros se dan también en notación E, τ, α (springpot, FMM, KVF, ZFM).
 - **Tensión**: análisis ASTM D638-14 (módulo, cero corregido, resistencia, cedencia y ruptura) y ajuste Neo-Hookeano y Mooney-Rivlin. El ajuste hiperelástico no está normado por ASTM.
+- **Graficar datos**: curvas de cada probeta de un archivo FIME (M1, M2, …) sin ajustar modelos: E(t), D(t), tensión, deformación o fuerza contra el tiempo, con o sin corrección de rampa. Con dos o más probetas puede mostrar su media y ± una desviación estándar muestral (n − 1, como en ASTM E2586); las probetas desmarcadas no entran en la media. Promediar curvas por intervalos logarítmicos de tiempo no está normado por ASTM.
 - **Dieléctrico**: ajuste de Debye, Cole-Cole, Cole-Davidson, Havriliak-Negami, el fraccionario de dos elementos (2CR) y dos relajaciones (HN + HN), con término de conducción opcional, a ε′ y ε″ (o M′ y M″) en función de la frecuencia, en todo el rango o en uno elegido. La parte real y la imaginaria se ajustan juntas, con el residuo de cada una dividido entre |ε*| medido (relativo en la magnitud y absoluto en tan δ). Los modelos se basan en pyDielectriX; la medición la cubre ASTM D150 y el ajuste no está normado.
 - **Predicción**: evalúa un modelo ajustado en otra respuesta (creep, relajación o SAOS).
 - **Orden fraccionario**: curva de springpot, FMM, KVF o ZFM (relajación, creep u oscilación) con E y τ fijos y α de 0 a 1 en un deslizador o escrito (lo que quede fuera se ajusta a 0 o a 1). Con α = 1 y α = 0 se usan las formas clásicas exactas (amortiguador y resorte). Se pueden fijar curvas para compararlas y cargar los parámetros del último ajuste; si el ajuste no es de un archivo FIME, los valores quedan en las unidades del archivo y así se indica.
@@ -54,6 +55,7 @@ Si pyRheo no se puede importar, la página usa un respaldo con SciPy (Maxwell y 
 - `backend/varpro.py`: ajuste por proyección de variables (NNLS para los coeficientes, Nelder-Mead para α y τ).
 - `backend/modelos_doctor.py`: conversión de los parámetros de pyRheo a la notación E, τ, α.
 - `backend/tensile.py`: análisis ASTM D638-14.
+- `backend/graficar.py`: curvas por probeta y su media para «Graficar datos».
 - `backend/dielectrico.py`: modelos de relajación dieléctrica y su ajuste.
 - `backend/fraccionario.py`: curvas de springpot, FMM, KVF y ZFM para «Orden fraccionario» (Mittag-Leffler con serie, Garrappa y serie asintótica).
 - `backend/hiperelastico.py`: ajuste Neo-Hookeano y Mooney-Rivlin.
@@ -73,6 +75,7 @@ Si pyRheo no se puede importar, la página usa un respaldo con SciPy (Maxwell y 
 | POST | `/api/predict` | Evaluación de un modelo ajustado en otra respuesta |
 | POST | `/api/alpha` | Curva de un modelo ajustado con otro α |
 | POST | `/api/fraccionario` | Curva de springpot, FMM, KVF o ZFM con E, τ y α dados |
+| POST | `/api/graficar` | Curvas de cada probeta de un archivo FIME y su media |
 | POST | `/api/dielectrico` | Ajuste de modelos dieléctricos a ε′ y ε″ (o M′ y M″) |
 
 ## Despliegue

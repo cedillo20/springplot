@@ -1,5 +1,8 @@
+import hashlib
 import io
 import json
+import threading
+from collections import OrderedDict
 import re
 import unicodedata
 from pathlib import Path
@@ -17,6 +20,7 @@ import hiperelastico
 import modelos_doctor
 import dielectrico
 import fraccionario
+import graficar
 from engine import IMPORT_ERROR, PYRHEO, available_models, fit_settings, model_eval, predict_response, recommend, run_fit
 
 MAX_BYTES = 10 * 1024 * 1024
@@ -694,6 +698,78 @@ def frac_curve(q: FracIn):
     der = {k: float(v) for k, v in der.items() if np.isfinite(v)}
     # 0 es un valor físico (resorte o amortiguador ideal); None, un valor que no se pudo calcular
     return {"x": x.tolist(), "ys": [[float(v) if np.isfinite(v) and v >= 0 else None for v in c] for c in ys], "derivados": der}
+
+
+# Pestaña «Graficar datos»
+_PLOT_CACHE, _PLOT_LOCK = OrderedDict(), threading.Lock()  # últimos archivos leídos
+
+
+def _cached_table(upload, raw, sheet):
+    """load_table con caché: cada cambio de opciones vuelve a mandar el mismo archivo."""
+    base = (hashlib.sha1(raw).hexdigest(), (upload.filename or "").lower().rsplit(".", 1)[-1])
+    with _PLOT_LOCK:
+        if base + (sheet,) in _PLOT_CACHE:
+            _PLOT_CACHE.move_to_end(base + (sheet,))
+            return _PLOT_CACHE[base + (sheet,)]
+    tb = load_table(upload, raw, sheet, "")
+    with _PLOT_LOCK:
+        for k in {sheet, tb["sheet"]}:  # «» es la primera hoja
+            _PLOT_CACHE[base + (k,)] = tb
+        while len(_PLOT_CACHE) > 4:
+            _PLOT_CACHE.popitem(last=False)
+    return tb
+
+
+@app.post("/api/graficar")
+def plot_data(file: UploadFile = File(...), sheet: str = Form(""), var: str = Form("auto"), rampa: str = Form("1"),
+              incluir: str = Form("")):
+    """Curvas de cada probeta de un archivo FIME y, con dos o más probetas, su media."""
+    if var not in ("auto", *graficar.VARIABLES):
+        raise HTTPException(400, "Variable no válida.")
+    tb = _cached_table(file, file.file.read(), sheet)
+    if not tb["fime"]:
+        raise HTTPException(400, "Esta pestaña lee archivos con el formato del laboratorio: fila 1 con M1, M2…; fila 2 con "
+                                 "Tiempo, Tensión y Deformación; fila 3 con las unidades; datos desde la fila 4.")
+    tipo = classify_fime(next(iter(tb["all"].values())))
+    if var == "auto":
+        var = {"relaxation": "E", "creep": "D"}.get(tipo, "sigma")
+    try:
+        sel = set(json.loads(incluir)) if incluir.strip() else set(tb["all"])
+    except (ValueError, TypeError):
+        raise HTTPException(400, "Lista de probetas no válida.")
+    probetas, curves, notas = [], [], []
+    for label, d in tb["all"].items():
+        ramp = None
+        if rampa == "1" and tipo in ("relaxation", "creep"):
+            try:
+                d, ramp = fime_segment(d, tipo)
+            except Exception:
+                notas.append(f"{label}: no se pudo identificar la rampa de carga; se usó el tiempo del archivo.")
+        m = fime_meta(d)
+        fcol = next((c for c in d.columns if _norm(c).startswith("fuerza")), None)
+        num = lambda c: pd.to_numeric(d[c], errors="coerce").to_numpy(float) if c else np.full(len(d), np.nan)
+        t, y = graficar.series(num(m["t"]), num(m["s"]), num(m["e"]), num(fcol), var)
+        o = np.argsort(t, kind="stable")
+        t, y = t[o], y[o]
+        if len(t) < 2:
+            notas.append(f"{label}: sin datos válidos de esta variable.")
+            continue
+        i = graficar.thin_idx(t)
+        probetas.append({"nombre": label, "t": t[i].tolist(), "y": y[i].tolist(), "observaciones": len(t),
+                         "incluida": label in sel, "rampa": ramp})
+        if label in sel:
+            curves.append((t, y))
+    if not probetas:
+        raise HTTPException(400, "No encontré datos válidos de esa variable en ninguna probeta.")
+    media = graficar.mean_curve(curves) if len(curves) >= 2 else None
+    name, unit = graficar.VARIABLES[var]
+    if tipo in ("relaxation", "creep"):
+        notas.insert(0, ("Tiempo desde la mitad de la rampa de carga y datos desde su final, como en «Ajuste de datos»."
+                         if rampa == "1" else "Sin corrección de rampa: tiempo y datos tal como vienen en el archivo."))
+    notas.append(f"Se dibujan hasta {2 * graficar.MAX_SHOW} puntos por probeta; la media usa todas las observaciones.")
+    return {"tipo": tipo, "var": var, "eje_x": "t [s]", "eje_y": f"{name} [{unit}]", "probetas": probetas, "media": media,
+            "nota_media": graficar.NOTA_MEDIA, "notas": notas, "hojas": tb["sheets"], "hoja": tb["sheet"],
+            "variables": {k: f"{n} [{u}]" for k, (n, u) in graficar.VARIABLES.items()}}
 
 
 # Pestaña «Dieléctrico»

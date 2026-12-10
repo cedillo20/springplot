@@ -148,7 +148,7 @@ small{color:var(--mute)}
         <a class="chip bugbtn" href="#" role="button">Reportar un error</a>
       </div>
     </div>
-    <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabdie">Dieléctrico</button><button id="tabpred">Predicción</button><button id="tabfrac">Orden fraccionario</button><button id="tab3d">Gráficas 3D</button><button id="tabteo">Teoría</button></div>
+    <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabplt">Graficar datos</button><button id="tabdie">Dieléctrico</button><button id="tabpred">Predicción</button><button id="tabfrac">Orden fraccionario</button><button id="tab3d">Gráficas 3D</button><button id="tabteo">Teoría</button></div>
   </div>
 </header>
 <main id="vfit">
@@ -230,6 +230,43 @@ small{color:var(--mute)}
       <div id="hyper"></div>
       <h2 style="margin-top:22px" id="ph">Parámetros</h2>
       <div class="scroll" id="params"></div>
+    </section>
+  </div>
+</main>
+
+<main id="vplt" hidden>
+  <section>
+    <h2>Graficar datos</h2>
+    <small>Grafica las curvas de cada probeta de tu archivo del laboratorio (M1, M2, …) y, si hay dos o más, su media. No ajusta modelos.</small>
+    <div class="drop" id="pldrop" tabindex="0" role="button" style="margin-top:12px">Arrastra un .xlsx o .csv, o haz clic para elegir</div>
+    <input type="file" id="plfile" accept=".xlsx,.xls,.csv" hidden>
+    <small id="plfname" class="notr"></small>
+    <div id="plshw" hidden><label for="plsheet">Hoja con los datos</label><select id="plsheet" class="notr"></select></div>
+    <div id="plform" hidden>
+      <label for="plvar">Variable</label><select id="plvar"></select>
+      <label id="plrampw" style="display:flex;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="plramp" checked> Corregir la rampa de carga</label>
+      <small id="plrampn">El tiempo se mide desde la mitad de la rampa y se usan los datos desde su final, como en «Ajuste de datos».</small>
+      <div class="g2">
+        <div><label for="plxs">Eje x</label><select id="plxs"><option value="log">Logarítmico</option><option value="linear">Lineal</option></select></div>
+        <div><label for="plys">Eje y</label><select id="plys"><option value="log">Logarítmico</option><option value="linear">Lineal</option></select></div>
+      </div>
+      <label>Probetas</label>
+      <div class="models" id="plprob"></div>
+      <small>Las desmarcadas no entran en la media.</small>
+      <label style="display:flex;gap:8px;font-weight:400;margin-top:10px"><input type="checkbox" id="plind" checked> Mostrar las probetas individuales</label>
+      <label style="display:flex;gap:8px;font-weight:400"><input type="checkbox" id="plmean"> Mostrar la media de las probetas</label>
+      <label style="display:flex;gap:8px;font-weight:400"><input type="checkbox" id="plband" checked> Banda de ± una desviación estándar</label>
+    </div>
+    <div id="plmsg"></div>
+  </section>
+  <div class="stack">
+    <section id="plres" hidden>
+      <div class="hrow">
+        <h2>Curvas</h2>
+        <div class="dl"><span>Descargar:</span><button class="ghost sm" id="plpng">PNG</button><button class="ghost sm" id="plcsv">CSV</button></div>
+      </div>
+      <div id="plplot" style="height:520px"></div>
+      <small id="plnote"></small>
     </section>
   </div>
 </main>
@@ -1247,8 +1284,8 @@ $("pyc").onclick = () => {
 // Pestañas
 function tab(which) {
   const data = which === "fit" || which === "ten";
-  $("vfit").hidden = !data; $("vdie").hidden = which !== "die"; $("vpred").hidden = which !== "pred"; $("vfrac").hidden = which !== "frac"; $("v3d").hidden = which !== "3d"; $("vteo").hidden = which !== "teo";
-  ["fit", "ten", "die", "pred", "frac", "3d", "teo"].forEach(k => $("tab" + k).classList.toggle("on", k === which));
+  $("vfit").hidden = !data; $("vplt").hidden = which !== "plt"; $("vdie").hidden = which !== "die"; $("vpred").hidden = which !== "pred"; $("vfrac").hidden = which !== "frac"; $("v3d").hidden = which !== "3d"; $("vteo").hidden = which !== "teo";
+  ["fit", "ten", "plt", "die", "pred", "frac", "3d", "teo"].forEach(k => $("tab" + k).classList.toggle("on", k === which));
   if (data && which !== mode) { saveMode(); mode = which; applyModeUI(); restoreMode(); }
   if (which === "pred") predSetup();
   if (which === "frac") fracSetup();
@@ -1353,7 +1390,7 @@ $("pred").onclick = async () => {
   } catch (e) { perr(e.message); }
   $("pred").disabled = false;
 };
-["fit", "ten", "die", "pred", "frac", "3d", "teo"].forEach(k => $("tab" + k).onclick = () => tab(k));
+["fit", "ten", "plt", "die", "pred", "frac", "3d", "teo"].forEach(k => $("tab" + k).onclick = () => tab(k));
 
 // Reporte de errores: formulario de Google en el idioma de la página, con la pestaña y el contexto ya llenados
 // enlaces prellenados (pestaña = la primera opción, contexto = CONTEXTO); las respuestas caen en la hoja «SpringPlot · Reportes de errores»
@@ -1552,6 +1589,89 @@ $("dcsv").onclick = () => {
   save(L.join("\n") + "\n", "springplot_dielectrico.csv", "text/csv");
 };
 applyModeUI();
+
+// Pestaña «Graficar datos»: curvas de cada probeta y su media, sin ajuste
+const PL = {file:null, last:null, req:0};
+const plmsg = (h, k = "err") => $("plmsg").innerHTML = h ? `<div class="msg ${k}">${h}</div>` : "";
+async function plLoad(f, sheet, keep) {
+  const id = ++PL.req;  // solo cuenta la respuesta de la última petición
+  PL.file = f; $("plfname").textContent = f.name; plmsg("Graficando…", "info");
+  const fd = new FormData();
+  fd.append("file", f); fd.append("sheet", sheet || "");
+  fd.append("var", keep ? $("plvar").value : "auto"); fd.append("rampa", $("plramp").checked ? "1" : "0");
+  if (keep) fd.append("incluir", JSON.stringify([...document.querySelectorAll("#plprob input:checked")].map(i => i.value)));
+  try {
+    const r = await fetch("/api/graficar", {method:"POST", body:fd}), d = await r.json();
+    if (id !== PL.req) return;
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "No se pudo leer el archivo.");
+    plmsg("");
+    $("plsheet").innerHTML = d.hojas.map(s => `<option ${s === d.hoja ? "selected" : ""}>${esc(s)}</option>`).join("");
+    $("plshw").hidden = d.hojas.length < 2;
+    if (!keep) {
+      $("plvar").innerHTML = Object.entries(d.variables).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join("");
+      $("plvar").value = d.var; plScales(d.var);
+      $("plprob").innerHTML = d.probetas.map(p => `<label><input type="checkbox" value="${esc(p.nombre)}" checked> ${esc(p.nombre)}</label>`).join("");
+      $("plmean").checked = d.probetas.length > 1;
+    }
+    const rel = d.tipo === "relaxation" || d.tipo === "creep";
+    $("plrampw").hidden = $("plrampn").hidden = !rel;
+    $("plmean").disabled = $("plband").disabled = d.probetas.length < 2;
+    $("plform").hidden = false;
+    PL.last = {...d, archivo:f.name, sheet:d.hoja};
+    plShow();
+  } catch (e) { if (id === PL.req) plmsg(esc(e.message)); }
+}
+// E(t) y D(t) en log-log; el resto con y lineal
+const plScales = v => { $("plxs").value = "log"; $("plys").value = ["E", "D"].includes(v) ? "log" : "linear"; };
+function plShow() {
+  const d = PL.last; if (!d) return;
+  const fg = "#17222d", grid = "#d9e1e7", tr = [], m = d.media;
+  if ($("plind").checked) d.probetas.forEach((p, k) => tr.push({x:p.t, y:p.y, mode:"lines", name:p.nombre + (p.incluida || !m ? "" : " (fuera de la media)"),
+    line:{color:COLORS[k % COLORS.length], width:1.4, dash:p.incluida || !m ? "solid" : "dot"}}));
+  const showMean = $("plmean").checked && m && !m.motivo;
+  if (showMean) {
+    if ($("plband").checked) {
+      const band = {mode:"lines", line:{width:0}, legendgroup:"band", hoverinfo:"skip"};
+      tr.push({x:m.t, y:m.media.map((v, i) => v - m.s[i]), ...band, showlegend:false},
+        {x:m.t, y:m.media.map((v, i) => v + m.s[i]), ...band, fill:"tonexty", fillcolor:"rgba(23,34,45,0.15)", name:"± una desviación estándar"});
+    }
+    tr.push({x:m.t, y:m.media, mode:"lines", name:`Media (n = ${m.n})`, line:{color:"#17222d", width:3}});
+  }
+  $("plres").hidden = false;
+  const A = (t, type) => ({title:t, type, color:fg, gridcolor:grid});
+  Plotly.react("plplot", tr, withLegend("plplot", tr, {xaxis:A(d.eje_x, $("plxs").value), yaxis:A(d.eje_y, $("plys").value),
+    paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:fg}, margin:{t:10, r:10}}, 480), {responsive:true}).then(() => fitLegend("plplot"));
+  const notes = [...d.notas];
+  if ($("plmean").checked && m && m.motivo) notes.unshift("No se pudo calcular la media: " + m.motivo);
+  if (showMean) notes.push(d.nota_media, `Tiempo común: ${fmt(m.ventana_s[0])} a ${fmt(m.ventana_s[1])} s, en ${m.intervalos} intervalos.`);
+  if (!tr.length) notes.unshift("No hay curvas que mostrar: activa las probetas individuales o la media.");
+  $("plnote").innerHTML = notes.map(n => `<span>${esc(n)}</span>`).join(" ");  // una nota por texto, para traducirla
+}
+$("pldrop").onclick = () => $("plfile").click();
+$("pldrop").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("plfile").click(); } };
+$("plfile").onchange = () => { if ($("plfile").files[0]) plLoad($("plfile").files[0], "", false); };
+["dragover", "dragleave", "drop"].forEach(ev => $("pldrop").addEventListener(ev, e => {
+  e.preventDefault(); $("pldrop").classList.toggle("on", ev === "dragover");
+  if (ev === "drop" && e.dataTransfer.files[0]) plLoad(e.dataTransfer.files[0], "", false);
+}));
+$("plsheet").onchange = () => plLoad(PL.file, $("plsheet").value, false);
+$("plvar").onchange = () => { plScales($("plvar").value); plLoad(PL.file, $("plsheet").value, true); };
+$("plramp").onchange = () => plLoad(PL.file, $("plsheet").value, true);
+$("plprob").onchange = () => plLoad(PL.file, $("plsheet").value, true);
+["plxs", "plys", "plind", "plmean", "plband"].forEach(id => $(id).onchange = plShow);
+$("plpng").onclick = () => { if (PL.last) Plotly.downloadImage("plplot", {format:"png", width:1400, height:900, filename:"springplot_curvas"}); };
+$("plcsv").onclick = () => {
+  const d = PL.last; if (!d) return;
+  const L = [`# SpringPlot - Graficar datos; archivo: ${d.archivo}${d.sheet ? "; hoja: " + d.sheet : ""}; ${d.eje_x} vs ${d.eje_y}; ${d.notas.join(" ")}`];
+  if (d.media && !d.media.motivo) {
+    L.push(`# ${d.nota_media}`, "media", "t_s,media,desviacion_estandar,n_probetas");
+    d.media.t.forEach((t, i) => L.push([t, d.media.media[i], d.media.s[i], d.media.n].join(",")));
+    L.push("");
+  }
+  L.push("probetas (puntos dibujados)", "probeta,t_s,valor,incluida_en_la_media");
+  d.probetas.forEach(p => p.t.forEach((t, i) => L.push([p.nombre, t, p.y[i], p.incluida].join(","))));
+  save(L.join("\n") + "\n", "springplot_curvas.csv", "text/csv");
+};
 
 // Pestaña «Orden fraccionario»: curva del modelo con E, τ y α dados
 // [clave, símbolo, unidad, valor de ejemplo]
