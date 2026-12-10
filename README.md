@@ -13,7 +13,7 @@ En línea: https://springplot.up.railway.app
 - **Predicción**: evalúa un modelo ajustado en otra respuesta (creep, relajación o SAOS).
 - **Orden fraccionario**: curva de springpot, FMM, KVF o ZFM (relajación, creep u oscilación) con E y τ fijos y α de 0 a 1 en un deslizador o escrito (lo que quede fuera se ajusta a 0 o a 1). Con α = 1 y α = 0 se usan las formas clásicas exactas (amortiguador y resorte). Se pueden fijar curvas para compararlas y cargar los parámetros del último ajuste; si el ajuste no es de un archivo FIME, los valores quedan en las unidades del archivo y así se indica.
 - **Gráficas 3D**: superficies de E′, E″ y tan δ del springpot, FMM, KVF o ZFM en función de ω y de α.
-- **Conformable (experimental)**: ajusta springpot, Maxwell conformable y Zener conformable (Mechanics of Time-Dependent Materials, doi:10.1007/s11043-023-09642-8) a un ensayo de relajación y a uno de creep, con SciPy y aparte de pyRheo. τ y α solo aparecen como b = 1/(α τ^α), así que se ajusta b y τ es un derivado; si α queda en el límite 0.01, la pestaña lo marca. Muestra el error contra α, la predicción cruzada, el producto E(t)·D(t) y descarga un CSV para Origin. No está normado por ASTM.
+- **Conformable (experimental)**: ajusta springpot, C-Maxwell, C-Kelvin-Voigt (solo creep) y C-Zener a un ensayo de relajación y a uno de creep, con SciPy y aparte de pyRheo. Las formas salen de resolver el modelo clásico en el tiempo reparametrizado u = t^α/α con x = (t/τ)^α, así que E(t) y D(t) usan los mismos parámetros; la D(t) del Maxwell difiere de la de Kachhia y Gosai (2023, doi:10.1007/s11043-023-09642-8) en el factor Γ(1+1/α). Reporta RMSE relativo, R², AICc, BIC e IC 95 % = ±1.96 EE, y marca cada parámetro en cota o no determinado. Muestra el error contra α, el producto E(t)·D(t), la predicción del creep con los parámetros de relajación (error RMS y sesgo) y descarga un CSV para Origin. No está normado por ASTM.
 - **Teoría**: viscoelasticidad lineal, springpot y función de Mittag-Leffler, cada modelo, cada ensayo, relajación dieléctrica, cómo se ajustan y recomiendan los modelos, cómo funciona la predicción y referencias. El contenido está en `frontend/teoria.html`, en español y en inglés.
 
 El botón ES/EN de arriba a la derecha cambia la página a inglés y se recuerda en el navegador. Las descargas (CSV, JSON, Python) quedan en español.
@@ -78,7 +78,7 @@ Si pyRheo no se puede importar, la página usa un respaldo con SciPy (Maxwell y 
 | POST | `/api/alpha` | Curva de un modelo ajustado con otro α |
 | POST | `/api/fraccionario` | Curva de springpot, FMM, KVF o ZFM con E, τ y α dados |
 | POST | `/api/graficar` | Curvas de cada probeta de un archivo FIME y su media |
-| POST | `/api/conformable` | Springpot y modelos conformables en relajación y creep, predicción cruzada y producto E·D |
+| POST | `/api/conformable` | Springpot y modelos conformables (C-Maxwell, C-Kelvin-Voigt, C-Zener) en relajación y creep, predicción cruzada y producto E·D |
 | POST | `/api/dielectrico` | Ajuste de modelos dieléctricos a ε′ y ε″ (o M′ y M″) |
 
 ## Despliegue
