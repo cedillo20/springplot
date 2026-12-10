@@ -5,6 +5,7 @@ import threading
 from collections import OrderedDict
 import re
 import unicodedata
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -60,6 +61,23 @@ def _comma_decimal(df: pd.DataFrame) -> pd.DataFrame:
     return df.apply(lambda c: c.map(conv).astype(object) if not pd.api.types.is_numeric_dtype(c) else c)
 
 
+def _zip_slashes(raw: bytes) -> bytes:
+    """Reescribe un .xlsx cuyas rutas internas usan «\\» (así lo guarda el software del equipo).
+    Python las convierte a «/» en Windows, pero no en Linux, y ahí no encuentra xl/workbook.xml."""
+    try:
+        zin = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile:
+        return raw  # .xls u otro formato
+    items = zin.infolist()
+    if not any("\\" in i.orig_filename for i in items):
+        return raw
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zout:
+        for i in items:
+            zout.writestr(i.orig_filename.replace("\\", "/"), zin.read(i))
+    return out.getvalue()
+
+
 def read_raw(upload: UploadFile, raw: bytes, sheet: str = ""):
     """Lee el archivo sin encabezado. Devuelve (tabla, hojas, hoja usada)."""
     if len(raw) > MAX_BYTES:
@@ -67,7 +85,7 @@ def read_raw(upload: UploadFile, raw: bytes, sheet: str = ""):
     name = (upload.filename or "").lower()
     try:
         if name.endswith((".xlsx", ".xls")):
-            xl = pd.ExcelFile(io.BytesIO(raw))
+            xl = pd.ExcelFile(io.BytesIO(_zip_slashes(raw) if name.endswith(".xlsx") else raw))
             sheets = [str(s) for s in xl.sheet_names]
             used = sheet if sheet in sheets else sheets[0]
             return xl.parse(used, header=None), sheets, used
