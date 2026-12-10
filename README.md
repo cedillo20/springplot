@@ -26,6 +26,7 @@ El botón ES/EN de arriba a la derecha cambia la página a inglés y se recuerda
 - **Formato FIME**:
   - Fila 1: muestras (M1, M2, …); fila 2: nombres de columna; fila 3: unidades; desde la fila 4: datos.
   - Se detecta el tipo de ensayo y, en creep y relajación, se corrige la rampa de carga.
+- **Encabezados con la probeta**: columnas como `Tiempo_M1`, `Tension_M1`, `Deformacion_M1` (también `M1 Tiempo` o `Tension (M1)`, en español o inglés), con las unidades en la segunda fila o entre corchetes; se convierten kPa, Pa, mm/mm, min y similares. Se leen como el formato FIME. En «Graficar datos», una tabla con tiempo, tensión y deformación sin probeta se toma como M1.
 - **Otro formato**: una fila de encabezados y luego los datos; las columnas se eligen en la página.
 - **Dieléctrico**: `.csv`, `.txt` o `.prn` (separados por comas o tabuladores) o Excel, con columnas de frecuencia (Hz o rad/s), parte real y parte imaginaria; el formato de pyDielectriX (`frequency`, `real`, `imag`) se reconoce solo.
 

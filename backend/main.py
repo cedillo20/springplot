@@ -143,19 +143,100 @@ def fime_samples(rdf: pd.DataFrame):
         m = fime_meta(sub)
         if not (m["t"] and m["s"] and m["e"]):
             return None
-        eps, sig = sub[m["e"]] / 100.0, sub[m["s"]]
-        sub[J_NAME] = (eps / sig).where(sig > 0)
-        sub[G_NAME] = (sig / eps).where(eps > 0)
-        out[r0[s].upper()] = sub
+        out[r0[s].upper()] = _with_moduli(sub)
     return out
 
 
-def load_table(upload, raw, sheet="", sample=""):
+def _with_moduli(sub):
+    """Agrega D(t) y E(t) a una muestra con tensión en MPa y deformación en %."""
+    m = fime_meta(sub)
+    eps, sig = sub[m["e"]] / 100.0, sub[m["s"]]
+    sub[J_NAME] = (eps / sig).where(sig > 0)
+    sub[G_NAME] = (sig / eps).where(eps > 0)
+    return sub
+
+
+# Encabezados con la probeta en el nombre (Tiempo_M1, M1 Tension, Deformacion (M2)…)
+VAR_PREFIX = {"t": ("tiempo", "time"), "f": ("fuerza", "force", "carga", "load"), "d": ("desplazamiento", "displacement"),
+              "s": ("tension", "esfuerzo", "stress"), "e": ("deformacion", "strain")}
+VAR_CANON = {"t": ("Tiempo", "s"), "f": ("Fuerza", "N"), "d": ("Desplazamiento", "mm"), "s": ("Tension", "MPa"),
+             "e": ("Deformacion", "%")}
+UNIT_FACTOR = {"t": {"s": 1, "seg": 1, "sec": 1, "ms": 1e-3, "min": 60, "h": 3600},
+               "f": {"n": 1, "kn": 1e3},
+               "d": {"mm": 1, "m": 1e3, "cm": 10},
+               "s": {"mpa": 1, "n/mm2": 1, "n/mm^2": 1, "kpa": 1e-3, "pa": 1e-6, "gpa": 1e3},
+               "e": {"%": 1, "mm/mm": 100, "m/m": 100}}
+SAMPLE_TAG = re.compile(r"(?<![a-z0-9])(m\d+)(?![a-z0-9])", re.I)
+
+
+def _var_key(name):
+    n = _norm(name).strip(" _-.:")
+    if n == "t":
+        return "t"
+    return next((k for k, ps in VAR_PREFIX.items() if n.startswith(ps)), None)
+
+
+def labeled_samples(rdf: pd.DataFrame, single=False):
+    """Probetas de una tabla cuyos encabezados llevan la probeta (Tiempo_M1, Tension_M1…), con las unidades en la
+    segunda fila o entre corchetes. Con single=True, una tabla con tiempo, tensión y deformación sin probeta es M1.
+    Devuelve ({probeta: DataFrame}, notas de unidades) o None."""
+    if rdf.shape[0] < 3 or rdf.shape[1] < 3:
+        return None
+    head = [str(v).strip() if pd.notna(v) else "" for v in rdf.iloc[0]]
+    r1 = rdf.iloc[1]
+    has_units = r1.notna().any() and pd.to_numeric(r1, errors="coerce").isna().all()  # fila 2 sin números
+    cols = {}  # probeta -> {variable: (columna, unidad)}
+    for j, h in enumerate(head):
+        m = SAMPLE_TAG.search(h)
+        label = m.group(1).upper() if m else ""
+        rest = h[:m.start()] + " " + h[m.end():] if m else h
+        u = re.search(r"[\[(]([^\])]*)[\])]", rest)
+        key = _var_key(re.sub(r"[\[(][^\])]*[\])]", "", rest))
+        if key is None:
+            continue
+        unit = str(r1.iloc[j]).strip() if has_units and pd.notna(r1.iloc[j]) else (u.group(1).strip() if u else "")
+        cols.setdefault(label, {}).setdefault(key, (j, unit))
+    shared = cols.pop("", {})
+    if not cols:
+        if not single:
+            return None
+        cols = {"M1": shared}
+    elif "t" in shared:  # una sola columna de tiempo para todas las probetas
+        for c in cols.values():
+            c.setdefault("t", shared["t"])
+    data = rdf.iloc[2 if has_units else 1:]
+    out, notes = {}, set()
+    for label in sorted(cols, key=lambda x: int(x[1:]) if x[1:].isdigit() else 0):
+        c = cols[label]
+        if not {"t", "s", "e"} <= set(c):
+            continue
+        sub = pd.DataFrame()
+        for k in VAR_CANON:
+            if k not in c:
+                continue
+            j, unit = c[k]
+            name, canon = VAR_CANON[k]
+            f = UNIT_FACTOR[k].get(_norm(unit).replace(" ", ""))
+            if f is None:
+                f = 1.0
+                notes.add(f"{name}: " + (f"unidad «{unit}» no reconocida; se usó como {canon}." if unit else f"sin unidad; se supuso {canon}."))
+            sub[f"{name} [{canon}]"] = pd.to_numeric(data.iloc[:, j], errors="coerce").to_numpy(float) * f
+        sub = sub.dropna(how="all").reset_index(drop=True)
+        if len(sub):
+            out[label] = _with_moduli(sub)
+    return (out, sorted(notes)) if out else None
+
+
+def load_table(upload, raw, sheet="", sample="", single=False):
+    """Tabla del archivo. Con single=True, una tabla con tiempo, tensión y deformación sin probeta se toma como M1."""
     rdf, sheets, used = read_raw(upload, raw, sheet)
-    fs = fime_samples(rdf)
+    fs, notes = fime_samples(rdf), []
+    if not fs:
+        fs, notes = labeled_samples(rdf, single) or (None, [])
     if fs:
         cur = sample if sample in fs else next(iter(fs))
-        return {"df": fs[cur], "sheets": sheets, "sheet": used, "samples": list(fs), "sample": cur, "fime": True, "all": fs}
+        return {"df": fs[cur], "sheets": sheets, "sheet": used, "samples": list(fs), "sample": cur, "fime": True, "all": fs,
+                "unidades": notes}
     if rdf.shape[0] < 2:
         raise HTTPException(400, "El archivo no tiene datos.")
     return {"df": generic_table(rdf), "sheets": sheets, "sheet": used, "samples": [], "sample": "", "fime": False, "all": None}
@@ -729,7 +810,7 @@ def _cached_table(upload, raw, sheet):
         if base + (sheet,) in _PLOT_CACHE:
             _PLOT_CACHE.move_to_end(base + (sheet,))
             return _PLOT_CACHE[base + (sheet,)]
-    tb = load_table(upload, raw, sheet, "")
+    tb = load_table(upload, raw, sheet, "", single=True)
     with _PLOT_LOCK:
         for k in {sheet, tb["sheet"]}:  # «» es la primera hoja
             _PLOT_CACHE[base + (k,)] = tb
@@ -746,8 +827,10 @@ def plot_data(file: UploadFile = File(...), sheet: str = Form(""), var: str = Fo
         raise HTTPException(400, "Variable no válida.")
     tb = _cached_table(file, file.file.read(), sheet)
     if not tb["fime"]:
-        raise HTTPException(400, "Esta pestaña lee archivos con el formato del laboratorio: fila 1 con M1, M2…; fila 2 con "
-                                 "Tiempo, Tensión y Deformación; fila 3 con las unidades; datos desde la fila 4.")
+        raise HTTPException(400, "No encontré columnas de tiempo, tensión y deformación. Esta pestaña lee el formato del "
+                                 "laboratorio (fila 1 con M1, M2…; fila 2 con Tiempo, Tensión y Deformación; fila 3 con las "
+                                 "unidades) o encabezados con la probeta en el nombre, como Tiempo_M1, Tension_M1 y "
+                                 "Deformacion_M1.")
     tipo = classify_fime(next(iter(tb["all"].values())))
     if var == "auto":
         var = {"relaxation": "E", "creep": "D"}.get(tipo, "sigma")
@@ -755,7 +838,7 @@ def plot_data(file: UploadFile = File(...), sheet: str = Form(""), var: str = Fo
         sel = set(json.loads(incluir)) if incluir.strip() else set(tb["all"])
     except (ValueError, TypeError):
         raise HTTPException(400, "Lista de probetas no válida.")
-    probetas, curves, notas = [], [], []
+    probetas, curves, notas = [], [], [f"Unidades: {n}" for n in tb.get("unidades", [])]
     for label, d in tb["all"].items():
         ramp = None
         if rampa == "1" and tipo in ("relaxation", "creep"):

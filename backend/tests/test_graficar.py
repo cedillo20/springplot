@@ -101,3 +101,46 @@ def test_archivo_sin_formato_fime():
 
 def test_variable_no_valida(tres):
     assert post(tres, var="xyz").status_code == 400
+
+
+def ancho_csv(units=True, sep="_", e_unit="%", s_unit="MPa", tiempo_comun=False):
+    """CSV con encabezados Tiempo_M1, Tension_M1…, como los que exporta Origin."""
+    t = np.round(np.arange(0, 300.5, 0.5), 2)
+    eps = np.minimum(t / 0.5, 1.0)
+    cols, head, unit = [], [], []
+    for k in range(3):
+        sig = E0[k] * (1 + 0.3 * (1 + t / 5) ** -0.4) * eps / 100
+        fs = {"%": 1, "mm/mm": 0.01}[e_unit], {"MPa": 1, "kPa": 1e3}[s_unit]
+        block = [("Tiempo", "s", t), ("Tension", s_unit, sig * fs[1]), ("Deformacion", e_unit, eps * fs[0])]
+        if tiempo_comun:
+            block = block[1:] if k else block
+        for n, u, v in block:
+            shared = tiempo_comun and n == "Tiempo"
+            head.append(n if shared else f"{n}{sep}M{k + 1}")
+            unit.append(u)
+            cols.append(v)
+    rows = [",".join(head)] + ([",".join(unit)] if units else []) + [",".join(f"{x:.10g}" for x in r) for r in np.column_stack(cols)]
+    return ("\n".join(rows) + "\n").encode()
+
+
+@pytest.mark.parametrize("kw", [{}, {"sep": " "}, {"units": False}, {"e_unit": "mm/mm", "s_unit": "kPa"}, {"tiempo_comun": True}])
+def test_encabezados_con_la_probeta(kw):
+    r = client.post("/api/graficar", files={"file": ("datos.csv", ancho_csv(**kw))})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["tipo"] == "relaxation" and [p["nombre"] for p in j["probetas"]] == ["M1", "M2", "M3"]
+    t = np.array(j["media"]["t"]) + j["probetas"][0]["rampa"]["origen_s"]
+    assert np.allclose(j["media"]["media"], np.mean(E0) * (1 + 0.3 * (1 + t / 5) ** -0.4), rtol=1e-6)
+    if kw.get("units") is False:
+        assert any("se supuso" in n for n in j["notas"])
+
+
+def test_tabla_sin_probetas_es_m1():
+    csv = b"Tiempo [s],Tension [MPa],Deformacion [%]\n" + b"".join(f"{t},{0.5 + 0.001 * t},{1.0}\n".encode() for t in range(1, 50))
+    j = client.post("/api/graficar", files={"file": ("datos.csv", csv)}).json()
+    assert [p["nombre"] for p in j["probetas"]] == ["M1"] and j["media"] is None
+
+
+def test_ajuste_de_datos_ve_las_probetas_del_csv_ancho():
+    j = client.post("/api/preview", files={"file": ("datos.csv", ancho_csv())}).json()
+    assert j["format"] == "FIME" and j["samples"] == ["M1", "M2", "M3"]
