@@ -107,6 +107,7 @@ small{color:var(--mute)}
   background:color-mix(in srgb,var(--c) 7%,#fff)}
 .pcard h3{margin:0 0 6px;font:600 15px "Public Sans",sans-serif;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .pcard h3 small{font-weight:400}
+#cfeqs .eq{overflow-x:auto;overflow-y:hidden;padding:2px 0;font-size:14px}#cfeqs .eq .lbl{font-size:12px;color:var(--mute)}
 .pcard .eq{overflow-x:auto;overflow-y:hidden;padding:2px 0;font-size:14px}
 .pcard .eq .lbl{font-size:12px;color:var(--mute)}
 #geq{overflow-x:auto;overflow-y:hidden;padding:2px 0}#geq .katex{font-size:1.05em}
@@ -143,12 +144,12 @@ small{color:var(--mute)}
         <p>Ajuste y predicción de modelos viscoelásticos fraccionarios a partir de tus ensayos.</p>
       </div>
       <div class="chips">
-        <span class="chip">Creep · Relajación · SAOS · Tensión · Dieléctrico</span>
+        <span class="chip">Creep · Relajación · SAOS · Tensión</span>
         <a class="chip" href="https://github.com/mirandi1/pyRheo" target="_blank" rel="noopener">Basado en pyRheo ↗</a>
         <a class="chip bugbtn" href="#" role="button">Reportar un error</a>
       </div>
     </div>
-    <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabplt">Graficar datos</button><button id="tabdie">Dieléctrico</button><button id="tabpred">Predicción</button><button id="tabfrac">Orden fraccionario</button><button id="tab3d">Gráficas 3D</button><button id="tabconf">Conformable <small>(experimental)</small></button><button id="tabteo">Teoría</button></div>
+    <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabplt">Graficar datos</button><button id="tabpred">Predicción</button><button id="tabfrac">Orden fraccionario</button><button id="tab3d">Gráficas 3D</button><button id="tabconf">Conformable <small>(experimental)</small></button><button id="tabteo">Teoría</button></div>
   </div>
 </header>
 <main id="vfit">
@@ -1453,8 +1454,8 @@ $("pred").onclick = async () => {
 const REPORT = {
   es:"https://docs.google.com/forms/d/e/1FAIpQLSca4T0fF4hHrufYHuFZlR5OGpeyqGvusnn3OSBG06kUGIzRWw/viewform?usp=pp_url&entry.79327727=Ajuste+de+datos&entry.379602766=CONTEXTO",
   en:"https://docs.google.com/forms/d/e/1FAIpQLSdXJuoCLAw9Rlh6hbsXTZ5hHnmP_f7XTrLpoOSCAaM5cjYL7w/viewform?usp=pp_url&entry.2036708978=Data+fitting&entry.1273520192=CONTEXTO"};
-const REPORT_TABS = {es:["Ajuste de datos", "Tensión", "Dieléctrico", "Predicción", "Orden fraccionario", "Gráficas 3D", "Teoría", "Otra"],
-  en:["Data fitting", "Tension", "Dielectric", "Prediction", "Fractional order", "3D plots", "Theory", "Other"]};
+const REPORT_TABS = {es:["Ajuste de datos", "Tensión", "Predicción", "Orden fraccionario", "Gráficas 3D", "Teoría", "Otra"],
+  en:["Data fitting", "Tension", "Prediction", "Fractional order", "3D plots", "Theory", "Other"]};
 function reportContext() {
   const t = s => I18N.tr(s), L = [], on = document.querySelector(".tabs button.on");
   L.push(`${t("Pestaña")}: ${on ? on.textContent : "?"}`, `${t("Idioma")}: ${I18N.lang}`, `${t("Fecha")}: ${new Date().toISOString()}`,
@@ -1736,10 +1737,12 @@ const CFC = {SpringPot:COLORS[0], ConformableMaxwell:COLORS[1], ConformableKelvi
 const CFU = {V:"MPa·s<sup>α</sup>", E:"MPa", E_inf:"MPa", E1:"MPa", E0:"MPa", tau:"s", tau_c:"s", alpha:"", producto_EJ:""};
 const CFS = {V:"V", E:"E", E_inf:"E<sub>∞</sub>", E1:"E<sub>1</sub>", E0:"E<sub>0</sub> = E<sub>∞</sub> + E<sub>1</sub>", tau:"τ",
   tau_c:"τ<sub>c</sub> = τ(E<sub>0</sub>/E<sub>∞</sub>)<sup>1/α</sup>", alpha:"α", producto_EJ:"sin(απ)/(απ)"};
-const CFEQ = [["C-Maxwell", String.raw`E(t)=E\,e^{-x},\qquad D(t)=\frac{1+x}{E},\qquad x=(t/\tau)^{\alpha}`],
+// una ecuación por renglón para que quepan en la columna
+const CFEQ = [["C-Maxwell · x = (t/τ)<sup>α</sup>", String.raw`E(t)=E\,e^{-x}`], ["", String.raw`D(t)=\frac{1+x}{E}`],
   ["C-Kelvin-Voigt", String.raw`D(t)=\frac{1-e^{-x}}{E}`],
-  ["C-Zener", String.raw`E(t)=E_\infty+E_1e^{-(t/\tau)^{\alpha}},\qquad D(t)=\frac{1}{E_\infty}-\frac{E_1}{E_\infty E_0}\,e^{-(t/\tau_c)^{\alpha}}`],
-  ["", String.raw`E_0=E_\infty+E_1,\qquad \tau_c=\tau\,(E_0/E_\infty)^{1/\alpha}`]];
+  ["C-Zener", String.raw`E(t)=E_\infty+E_1e^{-(t/\tau)^{\alpha}}`],
+  ["", String.raw`D(t)=\frac{1}{E_\infty}-\frac{E_1}{E_\infty E_0}\,e^{-(t/\tau_c)^{\alpha}}`],
+  ["", String.raw`E_0=E_\infty+E_1,\quad \tau_c=\tau\left(\frac{E_0}{E_\infty}\right)^{1/\alpha}`]];
 onKatex(() => $("cfeqs").innerHTML = CFEQ.map(([n, s]) => `<div class="eq">${n ? `<span class="lbl">${n}</span>` : ""}${tex(s)}</div>`).join(""));
 const cfmsg = (h, k = "err") => $("cfmsg").innerHTML = h ? `<div class="msg ${k}">${h}</div>` : "";
 async function cfLoad(which, f) {
