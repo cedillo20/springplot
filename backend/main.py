@@ -22,6 +22,7 @@ import modelos_doctor
 import dielectrico
 import fraccionario
 import graficar
+import interconversion
 import engine
 from engine import IMPORT_ERROR, PYRHEO, available_models, fit_settings, model_eval, predict_response, recommend, run_fit
 
@@ -1001,6 +1002,74 @@ def conformable(relax: Optional[UploadFile] = File(None), creep: Optional[Upload
               "Pestaña experimental: estos modelos y su ajuste no están normados por ASTM."]
     out["notas"] = notas
     return out
+
+
+# Pestaña «Interconversión»: ajuste a la relajación y D(t) predicha con Talbot
+IC_GRID = 200
+
+
+def _ic_load(up, sheet, test, sample, tmin):
+    name = "relajación" if test == "relaxation" else "creep"
+    tb = _cached_table(up, up.file.read(), sheet)
+    if not tb["fime"]:
+        raise HTTPException(400, f"El archivo de {name} no tiene columnas de tiempo, tensión y deformación por probeta "
+                                 "(formato del laboratorio o encabezados como Tiempo_M1, Tension_M1, Deformacion_M1).")
+    nota = None
+    kind = classify_fime(next(iter(tb["all"].values())))
+    if kind and kind != test:
+        nota = f"El archivo de {name} parece de {'relajación' if kind == 'relaxation' else 'creep' if kind == 'creep' else 'tensión'}."
+    if sample != "media" and sample not in tb["all"]:
+        sample = "media"
+    t, y, sd, labels = conf_series(tb, test, sample, tmin)
+    return {"t": _nums(t), "y": _nums(y), "sd": _nums(sd), "probetas": labels, "muestra": sample, "archivo": up.filename,
+            "hojas": tb["sheets"], "hoja": tb["sheet"]}, t, y, nota
+
+
+@app.post("/api/interconversion")
+def interconversion_api(relax: UploadFile = File(...), creep: Optional[UploadFile] = File(None), models: str = Form("[]"),
+                        relax_sheet: str = Form(""), creep_sheet: str = Form(""), relax_sample: str = Form("media"),
+                        creep_sample: str = Form("media"), t_min: str = Form("10")):
+    """Ajusta modelos a E(t) y predice D(t) = L^-1{1/[s^2 Ê(s)]}; con creep medido, el error de la predicción."""
+    try:
+        tmin = float(t_min)
+        ms = [m for m in json.loads(models) if m in interconversion.MODELS]
+    except (ValueError, TypeError):
+        raise HTTPException(400, "Datos de la solicitud no válidos.")
+    if not (tmin > 0):
+        raise HTTPException(400, "El tiempo mínimo debe ser mayor que 0 s.")
+    if not ms:
+        raise HTTPException(400, "Elige al menos un modelo.")
+    notas = []
+    R, tr, yr, n1 = _ic_load(relax, relax_sheet, "relaxation", relax_sample, tmin)
+    C, tc, yc, n2 = _ic_load(creep, creep_sheet, "creep", creep_sample, tmin) if creep is not None else (None, None, None, None)
+    notas += [n for n in (n1, n2) if n]
+    grid_r = np.logspace(np.log10(tr.min()), np.log10(tr.max()), IC_GRID)
+    span = (tc.min(), tc.max()) if C else (tr.min(), tr.max())
+    grid_c = np.logspace(np.log10(span[0]), np.log10(span[1]), IC_GRID)
+    fits = []
+    for m in ms:
+        f = interconversion.fit_relaxation(m, tr, yr)
+        if "error" not in f:
+            p = f["params"]
+            f["curva"] = _nums(interconversion.relax_eval(m, p, grid_r))
+            d, metodo = interconversion.creep_pred(m, p, grid_c)
+            f["creep"] = {"curva": _nums(d), "metodo": metodo,
+                          "comprobacion_pct": interconversion.check_talbot(m, p, grid_c) if metodo == "Talbot" else None}
+            if C:
+                pred = interconversion.creep_pred(m, p, tc)[0]
+                f["creep"].update({"pred": _nums(pred), "error_pct": _nums((pred / yc - 1) * 100),
+                                   **interconversion.cross_error(pred, yc)})
+        fits.append(f)
+    notas += [f"Tiempo desde la mitad de la rampa de carga, datos desde {tmin:g} s, promediados en {CONF_PER_DEC} intervalos "
+              "logarítmicos por década; con «media», media de las probetas en el tiempo que comparten.",
+              "D(t) = L⁻¹{1/[s² Ê(s)]}: el springpot usa su fórmula analítica y los demás modelos el método de Talbot fijo "
+              f"(Abate y Valkó, 2004) con {interconversion.TALBOT_M} nodos. «Comprobación» es la mayor diferencia entre Talbot "
+              "y la forma cerrada de D(t), cuando existe.",
+              f"Prony: E∞ y E_i ≥ 0 por mínimos cuadrados no negativos, con {interconversion.PRONY_PER_DEC} tiempos de "
+              "relajación por década fijos; fuera del intervalo medido su D(t) no está respaldada por los datos.",
+              "La interconversión supone un material lineal e invariante en el tiempo. No está normada por ASTM."]
+    return {"relaxation": {**R, "curva_t": _nums(grid_r)}, "creep": C, "creep_t": _nums(grid_c), "fits": fits,
+            "t_min": tmin, "notas": notas}
 
 
 # Pestaña «Dieléctrico»
