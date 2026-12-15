@@ -107,7 +107,7 @@ small{color:var(--mute)}
   background:color-mix(in srgb,var(--c) 7%,#fff)}
 .pcard h3{margin:0 0 6px;font:600 15px "Public Sans",sans-serif;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .pcard h3 small{font-weight:400}
-#cfeqs .eq{overflow-x:auto;overflow-y:hidden;padding:2px 0;font-size:14px}#cfeqs .eq .lbl{font-size:12px;color:var(--mute)}
+#cfeqs .eq,#iceqs .eq{overflow-x:auto;overflow-y:hidden;padding:2px 0;font-size:14px}#cfeqs .eq .lbl,#iceqs .eq .lbl{font-size:12px;color:var(--mute)}
 .pcard .eq{overflow-x:auto;overflow-y:hidden;padding:2px 0;font-size:14px}
 .pcard .eq .lbl{font-size:12px;color:var(--mute)}
 #geq{overflow-x:auto;overflow-y:hidden;padding:2px 0}#geq .katex{font-size:1.05em}
@@ -149,7 +149,7 @@ small{color:var(--mute)}
         <a class="chip bugbtn" href="#" role="button">Reportar un error</a>
       </div>
     </div>
-    <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabplt">Graficar datos</button><button id="tabpred">Predicción</button><button id="tabfrac">Orden fraccionario</button><button id="tab3d">Gráficas 3D</button><button id="tabconf">Conformable <small>(experimental)</small></button><button id="tabteo">Teoría</button></div>
+    <div class="tabs"><button id="tabfit" class="on">Ajuste de datos</button><button id="tabten">Tensión</button><button id="tabplt">Graficar datos</button><button id="tabpred">Predicción</button><button id="tabic">Interconversión</button><button id="tabfrac">Orden fraccionario</button><button id="tab3d">Gráficas 3D</button><button id="tabconf">Conformable <small>(experimental)</small></button><button id="tabteo">Teoría</button></div>
   </div>
 </header>
 <main id="vfit">
@@ -324,6 +324,59 @@ small{color:var(--mute)}
         </div>
       </div>
       <small id="cfnote"></small>
+    </section>
+  </div>
+</main>
+
+<main id="vic" hidden>
+  <section>
+    <h2>Interconversión relajación → creep</h2>
+    <small>Ajusta un modelo a tu ensayo de relajación y predice el creep con la relación de Laplace entre E(t) y D(t). Si subes también el creep medido, compara la predicción con él.</small>
+    <div id="iceqs" class="notr"></div>
+    <small>El springpot usa su fórmula analítica; los demás modelos invierten D̂(s) con el método de Talbot fijo (Abate y Valkó, 2004). El Maxwell clásico sirve de validación porque su D(t) = (1 + t/τ)/E es exacta. Supone material lineal e invariante en el tiempo.</small>
+    <label>Relajación</label>
+    <div class="drop" id="icdropR" tabindex="0" role="button">Arrastra el archivo de relajación (.xlsx o .csv), o haz clic para elegir</div>
+    <input type="file" id="icfileR" accept=".xlsx,.xls,.csv" hidden>
+    <small id="icnameR" class="notr"></small>
+    <div id="icsampRw" hidden><label for="icsampR">Probeta de relajación</label><select id="icsampR"></select></div>
+    <label>Creep medido (opcional)</label>
+    <div class="drop" id="icdropC" tabindex="0" role="button">Arrastra el archivo de creep (.xlsx o .csv), o haz clic para elegir</div>
+    <input type="file" id="icfileC" accept=".xlsx,.xls,.csv" hidden>
+    <small id="icnameC" class="notr"></small>
+    <div id="icsampCw" hidden><label for="icsampC">Probeta de creep</label><select id="icsampC"></select></div>
+    <label>Modelos</label>
+    <div class="models" id="icmodels">
+      <label><input type="checkbox" class="icm" value="SpringPot" checked> Springpot (Scott Blair)</label>
+      <label><input type="checkbox" class="icm" value="Maxwell"> Maxwell clásico (validación)</label>
+      <label><input type="checkbox" class="icm" value="FractionalMaxwellGel"> FMM · Maxwell fraccionario</label>
+      <label><input type="checkbox" class="icm" value="FractionalKelvinVoigtS" checked> KVF · Kelvin-Voigt fraccionario</label>
+      <label><input type="checkbox" class="icm" value="FractionalZenerSolidS"> ZFM · Zener fraccionario</label>
+      <label><input type="checkbox" class="icm" value="Prony" checked> Prony (Maxwell generalizado)</label>
+    </div>
+    <label for="ictmin">Datos desde t [s]</label><input type="number" id="ictmin" value="10" min="0" step="any">
+    <small>Tiempo contado desde la mitad de la rampa de carga. Los primeros segundos están sesgados por la carga.</small>
+    <div class="row"><button id="icrun" disabled>Ajustar y predecir</button></div>
+    <div id="icmsg"></div>
+  </section>
+  <div class="stack">
+    <section id="icres" hidden>
+      <div class="hrow">
+        <h2>Ajuste a la relajación</h2>
+        <div class="dl"><span>Descargar:</span><button class="ghost sm" id="iccsv">CSV para Origin</button></div>
+      </div>
+      <div id="icplotR" style="height:380px"></div>
+      <h2 style="margin-top:22px">Creep predicho</h2>
+      <div id="icplotC" style="height:380px"></div>
+      <div class="scroll" id="ictab"></div>
+      <small>«Comprobación»: mayor diferencia entre la D(t) de Talbot y la forma cerrada del mismo modelo, cuando existe. Error RMS = 100·√mean((Dpred/Dmed − 1)²); sesgo = 100·mean(Dpred/Dmed − 1).</small>
+      <div id="icerrw">
+        <h2 style="margin-top:22px">Error de la predicción</h2>
+        <div id="icplotX" style="height:340px"></div>
+        <small>(predicción − medido)/medido en cada tiempo del creep.</small>
+      </div>
+      <h2 style="margin-top:22px">Parámetros</h2>
+      <div id="icparams" class="pcards"></div>
+      <small id="icnote"></small>
     </section>
   </div>
 </main>
@@ -1341,8 +1394,8 @@ $("pyc").onclick = () => {
 // Pestañas
 function tab(which) {
   const data = which === "fit" || which === "ten";
-  $("vfit").hidden = !data; $("vplt").hidden = which !== "plt"; $("vconf").hidden = which !== "conf"; $("vdie").hidden = which !== "die"; $("vpred").hidden = which !== "pred"; $("vfrac").hidden = which !== "frac"; $("v3d").hidden = which !== "3d"; $("vteo").hidden = which !== "teo";
-  ["fit", "ten", "plt", "die", "pred", "frac", "3d", "conf", "teo"].forEach(k => $("tab" + k).classList.toggle("on", k === which));
+  $("vfit").hidden = !data; $("vplt").hidden = which !== "plt"; $("vconf").hidden = which !== "conf"; $("vdie").hidden = which !== "die"; $("vpred").hidden = which !== "pred"; $("vic").hidden = which !== "ic"; $("vfrac").hidden = which !== "frac"; $("v3d").hidden = which !== "3d"; $("vteo").hidden = which !== "teo";
+  ["fit", "ten", "plt", "pred", "ic", "frac", "3d", "conf", "teo"].forEach(k => $("tab" + k).classList.toggle("on", k === which));
   if (data && which !== mode) { saveMode(); mode = which; applyModeUI(); restoreMode(); }
   if (which === "pred") predSetup();
   if (which === "frac") fracSetup();
@@ -1447,15 +1500,15 @@ $("pred").onclick = async () => {
   } catch (e) { perr(e.message); }
   $("pred").disabled = false;
 };
-["fit", "ten", "plt", "die", "pred", "frac", "3d", "conf", "teo"].forEach(k => $("tab" + k).onclick = () => tab(k));
+["fit", "ten", "plt", "pred", "ic", "frac", "3d", "conf", "teo"].forEach(k => $("tab" + k).onclick = () => tab(k));
 
 // Reporte de errores: formulario de Google en el idioma de la página, con la pestaña y el contexto ya llenados
 // enlaces prellenados (pestaña = la primera opción, contexto = CONTEXTO); las respuestas caen en la hoja «SpringPlot · Reportes de errores»
 const REPORT = {
   es:"https://docs.google.com/forms/d/e/1FAIpQLSca4T0fF4hHrufYHuFZlR5OGpeyqGvusnn3OSBG06kUGIzRWw/viewform?usp=pp_url&entry.79327727=Ajuste+de+datos&entry.379602766=CONTEXTO",
   en:"https://docs.google.com/forms/d/e/1FAIpQLSdXJuoCLAw9Rlh6hbsXTZ5hHnmP_f7XTrLpoOSCAaM5cjYL7w/viewform?usp=pp_url&entry.2036708978=Data+fitting&entry.1273520192=CONTEXTO"};
-const REPORT_TABS = {es:["Ajuste de datos", "Tensión", "Predicción", "Orden fraccionario", "Gráficas 3D", "Teoría", "Otra"],
-  en:["Data fitting", "Tension", "Prediction", "Fractional order", "3D plots", "Theory", "Other"]};
+const REPORT_TABS = {es:["Ajuste de datos", "Tensión", "Predicción", "Interconversión", "Orden fraccionario", "Gráficas 3D", "Teoría", "Otra"],
+  en:["Data fitting", "Tension", "Prediction", "Interconversion", "Fractional order", "3D plots", "Theory", "Other"]};
 function reportContext() {
   const t = s => I18N.tr(s), L = [], on = document.querySelector(".tabs button.on");
   L.push(`${t("Pestaña")}: ${on ? on.textContent : "?"}`, `${t("Idioma")}: ${I18N.lang}`, `${t("Fecha")}: ${new Date().toISOString()}`,
@@ -1882,6 +1935,107 @@ $("cfcsv").onclick = () => {
   const n = Math.max(...cols.map(c => c.length)), L = [];
   for (let i = 0; i < n; i++) L.push(cols.map(c => c[i] ?? "").join(","));
   save(L.join("\n") + "\n", "springplot_conformable.csv", "text/csv");
+};
+
+// Pestaña «Interconversión»: relajación → creep con Talbot
+const IC = {R:null, C:null, last:null};
+const ICC = {SpringPot:COLORS[0], Maxwell:COLORS[5], FractionalMaxwellGel:COLORS[1], FractionalKelvinVoigtS:COLORS[2], FractionalZenerSolidS:COLORS[3], Prony:COLORS[4]};
+const ICU = {V:"MPa·s<sup>α</sup>", E:"MPa", E_r:"MPa", E_u:"MPa", E_inf:"MPa", tau:"s", tau_sigma:"s", alpha:""};
+const ICS = {V:"V", E:"E", E_r:"E<sub>r</sub>", E_u:"E<sub>u</sub>", E_inf:"E<sub>∞</sub>", tau:"τ", tau_sigma:"τ<sub>σ</sub>", alpha:"α"};
+const ICEQ = [["Laplace", String.raw`\bar D(s)=\frac{1}{s^{2}\,\bar E(s)}`],
+  ["Springpot", String.raw`D(t)=\frac{t^{\alpha}}{V\,\Gamma(1+\alpha)}`],
+  ["Talbot · M = 20", String.raw`f(t)\approx\frac{r}{M}\sum_{k=0}^{M-1}\mathrm{Re}\!\left[\gamma_k\,e^{t s_k}\bar f(s_k)\right]`],
+  ["", String.raw`s_0=r=\frac{2M}{5t},\quad \gamma_0=\tfrac12`],
+  ["", String.raw`s_k=r\theta_k(\cot\theta_k+i),\quad \theta_k=\frac{k\pi}{M}`],
+  ["", String.raw`\gamma_k=1+i\left[\theta_k+(\theta_k\cot\theta_k-1)\cot\theta_k\right]`]];
+onKatex(() => $("iceqs").innerHTML = ICEQ.map(([n, s]) => `<div class="eq">${n ? `<span class="lbl">${n}</span>` : ""}${tex(s)}</div>`).join(""));
+const icmsg = (h, k = "err") => $("icmsg").innerHTML = h ? `<div class="msg ${k}">${h}</div>` : "";
+async function icLoad(which, f) {
+  IC[which] = f; $("icname" + which).textContent = f.name; icmsg("");
+  const fd = new FormData(); fd.append("file", f);
+  try {
+    const r = await fetch("/api/preview", {method:"POST", body:fd}), d = await r.json();
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "No se pudo leer el archivo.");
+    const ss = d.samples || [];
+    $("icsamp" + which).innerHTML = (ss.length > 1 ? `<option value="media">Media de las probetas</option>` : "") + ss.map(x => `<option>${esc(x)}</option>`).join("");
+    $("icsamp" + which + "w").hidden = ss.length < 2;
+  } catch (e) { icmsg(esc(e.message)); }
+  $("icrun").disabled = !IC.R;
+}
+for (const w of ["R", "C"]) {
+  const drop = $("icdrop" + w), inp = $("icfile" + w);
+  drop.onclick = () => inp.click();
+  drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inp.click(); } };
+  inp.onchange = () => { if (inp.files[0]) icLoad(w, inp.files[0]); };
+  ["dragover", "dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => {
+    e.preventDefault(); drop.classList.toggle("on", ev === "dragover");
+    if (ev === "drop" && e.dataTransfer.files[0]) icLoad(w, e.dataTransfer.files[0]);
+  }));
+}
+$("icrun").onclick = async () => {
+  const tmin = parseFloat($("ictmin").value), ms = [...document.querySelectorAll("#icmodels .icm:checked")].map(i => i.value);
+  if (!(tmin > 0)) return icmsg("El tiempo mínimo debe ser mayor que 0 s.");
+  if (!ms.length) return icmsg("Elige al menos un modelo.");
+  const fd = new FormData();
+  fd.append("relax", IC.R); fd.append("relax_sample", $("icsampR").value || "media");
+  if (IC.C) { fd.append("creep", IC.C); fd.append("creep_sample", $("icsampC").value || "media"); }
+  fd.append("t_min", String(tmin)); fd.append("models", JSON.stringify(ms));
+  $("icrun").disabled = true; $("icrun").textContent = "Ajustando…"; icmsg("");
+  try {
+    const r = await fetch("/api/interconversion", {method:"POST", body:fd}), d = await r.json();
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Error en el ajuste.");
+    IC.last = d; icShow(d);
+  } catch (e) { icmsg(esc(e.message)); }
+  $("icrun").disabled = false; $("icrun").textContent = "Ajustar y predecir";
+};
+function icShow(d) {
+  const fg = "#17222d", L = cfL(), A = cfA, ok = d.fits.filter(f => !f.error), Rr = d.relaxation, C = d.creep;
+  $("icres").hidden = false;
+  const lab = T => T.muestra === "media" ? `Datos (media de ${T.probetas.length})` : `Datos (${T.muestra})`;
+  const sdBar = T => T.sd.some(v => v !== null) ? {type:"data", array:T.sd, color:"#8a96a0", thickness:1} : undefined;
+  const rtr = [{x:Rr.t, y:Rr.y, mode:"markers", name:lab(Rr), marker:{size:6, color:fg}, error_y:sdBar(Rr)}];
+  ok.forEach(f => rtr.push({x:Rr.curva_t, y:f.curva, mode:"lines", name:f.nombre + (f.avisos?.length ? " ⚠" : ""), line:{color:ICC[f.model], width:2.4}}));
+  Plotly.react("icplotR", rtr, withLegend("icplotR", rtr, {...L, xaxis:A("t [s]", "log"), yaxis:A("E(t) [MPa]", "log")}, 340), {responsive:true}).then(() => fitLegend("icplotR"));
+  const ctr = C ? [{x:C.t, y:C.y, mode:"markers", name:"D medida", marker:{size:6, color:fg}, error_y:sdBar(C)}] : [];
+  ok.forEach(f => ctr.push({x:d.creep_t, y:f.creep.curva, mode:"lines", name:`${f.nombre}: D predicha`, line:{color:ICC[f.model], width:2.4}}));
+  Plotly.react("icplotC", ctr, withLegend("icplotC", ctr, {...L, xaxis:A("t [s]", "log"), yaxis:A("D(t) [1/MPa]", "log")}, 340), {responsive:true}).then(() => fitLegend("icplotC"));
+  const rows = d.fits.map(f => f.error ? `<tr><td>${esc(f.nombre)}</td><td colspan="6">${esc(f.error)}</td></tr>` :
+    `<tr><td>${esc(f.nombre)}${f.avisos?.length ? " ⚠" : ""}</td><td>${f.k}</td><td>${fmt(f.rms_pct)}</td><td>${esc(f.creep.metodo)}</td>` +
+    `<td>${f.creep.comprobacion_pct == null ? "—" : fmt(f.creep.comprobacion_pct)}</td><td>${C ? fmt(f.creep.rms_pct) : "—"}</td><td>${C ? fmt(f.creep.sesgo_pct) : "—"}</td></tr>`);
+  $("ictab").innerHTML = `<table><tr><th>Modelo</th><th>k</th><th>RMSE relajación [%]</th><th>D(t) por</th><th>Comprobación [%]</th><th>Error RMS [%]</th><th>Sesgo medio [%]</th></tr>${rows.join("")}</table>`;
+  $("icerrw").hidden = !C;
+  if (C) {
+    const xtr = ok.map(f => ({x:C.t, y:f.creep.error_pct, mode:"lines+markers", name:f.nombre, line:{color:ICC[f.model], width:2}, marker:{size:4, color:ICC[f.model]}}));
+    Plotly.react("icplotX", xtr, withLegend("icplotX", xtr, {...L, margin:{t:10, r:10}, xaxis:A("t [s]", "log"), yaxis:{...A("Error [%]", "linear"), zeroline:true, zerolinecolor:fg}}, 300), {responsive:true}).then(() => fitLegend("icplotX"));
+  }
+  const ci = u => u && u.inf != null && u.sup != null ? `${fmt(u.valor)} ± ${fmt(u.sup - u.valor)}` : "—";
+  const mark = u => !u ? "" : [u.en_cota ? "en cota" : "", u.determinado ? "" : "no determinado"].filter(Boolean).map(s => `<span>⚠ ${s}</span>`).join("<br>");
+  $("icparams").innerHTML = ok.map(f => {
+    const p = f.params, head = `<div class="pcard" style="--c:${ICC[f.model]}"><h3>${esc(f.nombre)} <small>RMSE ${fmt(f.rms_pct)} %</small></h3>`;
+    if (f.model === "Prony") return head + `<table><tr><th>τ<sub>i</sub> [s]</th><th>E<sub>i</sub> [MPa]</th></tr>` +
+      `<tr><td>∞</td><td>${fmt(p.E_inf)}</td></tr>` + p.tau_i.map((t, i) => `<tr><td>${fmt(t)}</td><td>${fmt(p.E_i[i])}</td></tr>`).join("") + `</table></div>`;
+    return head + `<table><tr><th>Parámetro</th><th>Valor</th><th>IC 95 %</th><th>Unidad</th><th>Marca</th></tr>` +
+      Object.keys(p).map(k => `<tr><td>${ICS[k] || esc(k)}</td><td>${fmt(p[k])}</td><td>${ci(f.incertidumbre[k])}</td><td>${ICU[k] ?? ""}</td><td>${mark(f.incertidumbre[k])}</td></tr>`).join("") +
+      `</table>` + (f.avisos || []).map(a => `<div class="msg err" style="margin-top:8px"><span>⚠ ${esc(a)}</span></div>`).join("") + `</div>`;
+  }).join("");
+  $("icnote").innerHTML = d.notas.map(n => `<span>${esc(n)}</span>`).join(" ");
+}
+// CSV en columnas, con nombre y unidad en las dos primeras filas (Long Name y Units de Origin)
+$("iccsv").onclick = () => {
+  const d = IC.last; if (!d) return;
+  const cols = [], add = (name, unit, v) => cols.push([name, unit, ...(v || [])]);
+  const short = {SpringPot:"springpot", Maxwell:"Maxwell", FractionalMaxwellGel:"FMM", FractionalKelvinVoigtS:"KVF", FractionalZenerSolidS:"ZFM", Prony:"Prony"};
+  const ok = d.fits.filter(f => !f.error);
+  add("t_relajacion", "s", d.relaxation.t); add("E_medida", "MPa", d.relaxation.y); add("E_DE", "MPa", d.relaxation.sd);
+  add("t_modelo_E", "s", d.relaxation.curva_t); ok.forEach(f => add(`E_${short[f.model]}`, "MPa", f.curva));
+  add("t_modelo_D", "s", d.creep_t); ok.forEach(f => add(`D_pred_${short[f.model]}`, "1/MPa", f.creep.curva));
+  if (d.creep) {
+    add("t_creep", "s", d.creep.t); add("D_medida", "1/MPa", d.creep.y); add("D_DE", "1/MPa", d.creep.sd);
+    ok.forEach(f => { add(`D_pred_t_creep_${short[f.model]}`, "1/MPa", f.creep.pred); add(`error_${short[f.model]}`, "%", f.creep.error_pct); });
+  }
+  const n = Math.max(...cols.map(c => c.length)), L = [];
+  for (let i = 0; i < n; i++) L.push(cols.map(c => c[i] ?? "").join(","));
+  save(L.join("\n") + "\n", "springplot_interconversion.csv", "text/csv");
 };
 
 // Pestaña «Orden fraccionario»: curva del modelo con E, τ y α dados
