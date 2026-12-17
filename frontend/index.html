@@ -58,6 +58,8 @@ select,input[type=file],input[type=number]{width:100%;padding:8px;border:1px sol
 .models .recopt{display:block;padding:8px 10px;margin-bottom:4px;border:1px solid var(--acc);border-radius:4px;background:color-mix(in srgb,var(--acc) 8%,#fff)}
 .models .recopt span{display:flex;gap:8px;align-items:center}.models .recopt small{display:block;margin-top:4px}
 details>summary{cursor:pointer}
+dialog{border:1px solid var(--line);border-radius:8px;padding:20px;max-width:420px;color:var(--ink);background:var(--bg)}dialog::backdrop{background:rgba(20,40,30,.4)}
+.convinfo{margin-top:4px;font-size:13px}.convinfo .notr{color:var(--mute)}.convinfo button{margin-top:6px}
 .fold{margin-top:8px}.fold>summary{color:var(--mute);font-weight:600;font-size:13.5px;padding:4px 0}.fold>label:first-of-type{margin-top:4px}
 details.pcard>summary{list-style-position:outside;margin-left:16px}details.pcard>summary h3{display:inline-flex;margin:0}details.pcard[open]>summary h3{margin-bottom:6px}
 #prevd>summary h2{display:inline;margin:0}#prevd>summary small{margin-left:8px}#prevd[open]>summary{margin-bottom:10px}
@@ -157,7 +159,7 @@ small{color:var(--mute)}
     <h2 id="dh">Datos</h2>
     <div class="drop" id="drop" tabindex="0" role="button">Arrastra un .xlsx o .csv, o haz clic para elegir</div>
     <input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
-    <small id="fname"></small>
+    <small id="fname"></small><div class="convinfo" id="fconv"></div>
     <div id="shw" hidden><label for="sheet">Hoja con los datos</label><select id="sheet"></select></div>
     <div id="smw" hidden><label for="sample">Muestra</label><select id="sample"></select></div>
     <div id="testw"><label for="test">Tipo de ensayo</label>
@@ -168,9 +170,10 @@ small{color:var(--mute)}
       <option value="saos">SAOS G′(ω), G″(ω)</option>
       <option value="steady">Flujo estacionario η(γ̇)</option>
     </select></div>
+    <details id="colsw" class="fold"><summary>Columnas <span id="colsum" class="notr" style="font-weight:400"></span></summary>
     <label for="xc" id="xl">Columna de tiempo</label><select id="xc"></select>
     <label for="yc" id="yl">Columna G(t)</label><select id="yc"></select>
-    <div id="y2w" hidden><label for="y2c">Columna G″</label><select id="y2c"></select></div>
+    <div id="y2w" hidden><label for="y2c">Columna G″</label><select id="y2c"></select></div></details>
     <label id="trw" style="display:flex;gap:8px;font-weight:400;margin-top:14px" hidden><input type="checkbox" id="trim" checked> Usar solo la parte útil (quita la rampa de carga y reinicia el tiempo)</label>
     <label id="sensw" style="display:flex;gap:8px;font-weight:400;margin-top:4px" hidden><input type="checkbox" id="sens" checked> Prueba de sensibilidad a la rampa: ajustar otra vez desde 10·t₁ y comparar (solo archivos FIME)</label>
     <label id="mlab">Modelos</label>
@@ -241,7 +244,7 @@ small{color:var(--mute)}
     <small>Grafica las curvas de cada probeta de tu archivo del laboratorio (M1, M2, …) y, si hay dos o más, su media. No ajusta modelos.</small>
     <div class="drop" id="pldrop" tabindex="0" role="button" style="margin-top:12px">Arrastra un .xlsx o .csv, o haz clic para elegir</div>
     <input type="file" id="plfile" accept=".xlsx,.xls,.csv" hidden>
-    <small id="plfname" class="notr"></small>
+    <small id="plfname" class="notr"></small><div class="convinfo" id="plconv"></div>
     <div id="plshw" hidden><label for="plsheet">Hoja con los datos</label><select id="plsheet" class="notr"></select></div>
     <div id="plform" hidden>
       <label for="plvar">Variable</label><select id="plvar"></select>
@@ -281,12 +284,12 @@ small{color:var(--mute)}
     <label>Relajación</label>
     <div class="drop" id="cfdropR" tabindex="0" role="button">Arrastra el archivo de relajación (.xlsx o .csv), o haz clic para elegir</div>
     <input type="file" id="cffileR" accept=".xlsx,.xls,.csv" hidden>
-    <small id="cfnameR" class="notr"></small>
+    <small id="cfnameR" class="notr"></small><div class="convinfo" id="cfconvR"></div>
     <div id="cfsampRw" hidden><label for="cfsampR">Probeta de relajación</label><select id="cfsampR"></select></div>
     <label>Creep</label>
     <div class="drop" id="cfdropC" tabindex="0" role="button">Arrastra el archivo de creep (.xlsx o .csv), o haz clic para elegir</div>
     <input type="file" id="cffileC" accept=".xlsx,.xls,.csv" hidden>
-    <small id="cfnameC" class="notr"></small>
+    <small id="cfnameC" class="notr"></small><div class="convinfo" id="cfconvC"></div>
     <div id="cfsampCw" hidden><label for="cfsampC">Probeta de creep</label><select id="cfsampC"></select></div>
     <label for="cftmin">Datos desde t [s]</label><input type="number" id="cftmin" value="10" min="0" step="any">
     <small>Tiempo contado desde la mitad de la rampa de carga. Los primeros segundos están sesgados por la carga.</small>
@@ -337,12 +340,12 @@ small{color:var(--mute)}
     <label>Relajación</label>
     <div class="drop" id="icdropR" tabindex="0" role="button">Arrastra el archivo de relajación (.xlsx o .csv), o haz clic para elegir</div>
     <input type="file" id="icfileR" accept=".xlsx,.xls,.csv" hidden>
-    <small id="icnameR" class="notr"></small>
+    <small id="icnameR" class="notr"></small><div class="convinfo" id="icconvR"></div>
     <div id="icsampRw" hidden><label for="icsampR">Probeta de relajación</label><select id="icsampR"></select></div>
     <label>Creep medido (opcional)</label>
     <div class="drop" id="icdropC" tabindex="0" role="button">Arrastra el archivo de creep (.xlsx o .csv), o haz clic para elegir</div>
     <input type="file" id="icfileC" accept=".xlsx,.xls,.csv" hidden>
-    <small id="icnameC" class="notr"></small>
+    <small id="icnameC" class="notr"></small><div class="convinfo" id="icconvC"></div>
     <div id="icsampCw" hidden><label for="icsampC">Probeta de creep</label><select id="icsampC"></select></div>
     <label>Modelos</label>
     <div class="models" id="icmodels">
@@ -680,7 +683,11 @@ $("sample").onchange = () => load(file, $("sheet").value, $("sample").value);
 async function load(f, sheet, sample, force = false) {
   if (!f) return;
   const prevFile = file;
-  file = f; $("fname").textContent = f.name; note("");
+  note("Leyendo el archivo…", "info");
+  try { f = await prepFile(f, sheet); } catch (e) { note(e.message, "err"); return; }
+  note("");
+  sheet = sheetFor(f, sheet);
+  file = f; $("fname").textContent = srcName(f); convLine("fconv", f);
   const fd = new FormData(); fd.append("file", f); if (sheet) fd.append("sheet", sheet); if (sample) fd.append("sample", sample);
   let r, d;
   try { r = await fetch("/api/preview", {method:"POST", body:fd}); d = await r.json(); }
@@ -689,7 +696,7 @@ async function load(f, sheet, sample, force = false) {
   // archivo de la otra pestaña: se ofrece moverlo
   const g = d.guess || {}, other = force ? "" : mode === "ten" ? (g.test && g.test !== "tension" ? "fit" : "") : (g.test === "tension" ? "ten" : "");
   if (other) {
-    file = prevFile; $("fname").textContent = prevFile ? prevFile.name : "";
+    file = prevFile; $("fname").textContent = prevFile ? srcName(prevFile) : ""; convLine("fconv", prevFile);
     noteHtml(`<b>${esc(f.name)}</b> parece un ensayo de <b>${esc(TESTNAME[g.test])}</b>. ` +
       `<button class="ghost sm" id="gomode">Abrirlo en «${other === "ten" ? "Tensión" : "Ajuste de datos"}»</button> ` +
       `<button class="ghost sm" id="gohere">Usarlo aquí</button>`);
@@ -707,9 +714,10 @@ function clearResult() {
 }
 
 function renderPreview(d) {
-  $("fname").textContent = file ? file.name : "";
-  $("sheet").innerHTML = d.sheets.map(s => `<option ${s === d.sheet ? "selected" : ""}>${esc(s)}</option>`).join("");
-  $("shw").hidden = d.sheets.length < 2;
+  $("fname").textContent = file ? srcName(file) : "";
+  const [sheets, sheetUsed] = sheetsOf(file, d.sheets, d.sheet);
+  $("sheet").innerHTML = sheets.map(s => `<option ${s === sheetUsed ? "selected" : ""}>${esc(s)}</option>`).join("");
+  $("shw").hidden = sheets.length < 2;
   isFime = d.format === "FIME"; $("unw").hidden = isFime;  // FIME ya viene en % y MPa
   $("sample").innerHTML = (d.samples || []).map(s => `<option ${s === d.sample ? "selected" : ""}>${esc(s)}</option>`).join("");
   $("smw").hidden = !d.samples || d.samples.length < 2;
@@ -720,6 +728,9 @@ function renderPreview(d) {
   if (mode === "ten") $("test").value = "tension"; else if (g.test && fits) $("test").value = g.test;
   renderModels();
   if (fits) { if (g.x) $("xc").value = g.x; if (g.y) $("yc").value = g.y; if (g.y2) $("y2c").value = g.y2; }
+  // columnas elegidas solas: quedan plegadas; si no se reconoció el ensayo, se abren para elegirlas
+  const auto = fits && g.test && g.x && g.y;
+  $("colsw").open = !auto; $("colsum").textContent = auto ? `(${g.x} · ${g.y}${g.y2 ? " · " + g.y2 : ""})` : "";
   $("prevt").innerHTML = `<table><tr>${d.columns.map(c => `<th>${esc(c)}</th>`).join("")}</tr>` +
     d.head.map(r => `<tr>${r.map(v => `<td>${v === null ? "" : esc(v)}</td>`).join("")}</tr>`).join("") + `</table>`;
   $("previnfo").textContent = `${d.rows} filas de datos${d.format ? " · formato " + d.format : ""}${g.test ? " · ensayo detectado: " + TESTNAME[g.test] : ""}`;
@@ -1700,12 +1711,74 @@ $("dcsv").onclick = () => {
 };
 applyModeUI();
 
+// Conversión automática al formato FIME: cada archivo pasa por /api/normalizar al subirlo
+const SRC = new WeakMap(), CONV = new WeakMap(), INFO = new WeakMap(), GEOM = {area:"", largo:""};
+const srcName = f => (SRC.get(f) || f).name;
+// hoja que hay que mandar: la que el servidor reconoció, salvo en un archivo convertido (ya es una sola tabla)
+const sheetFor = (f, sheet) => sheet || (INFO.get(f)?.formato === "fime" ? INFO.get(f).hoja : "");
+const GD_TXT = {both:"Tu archivo trae fuerza y desplazamiento, pero no tensión ni deformación.",
+  area:"Tu archivo trae fuerza, pero no tensión.", largo:"Tu archivo trae desplazamiento, pero no deformación."};
+function askGeom(need) {
+  return new Promise(res => {
+    const dlg = $("geomdlg"), a = need.includes("area"), l = need.includes("largo");
+    $("gdtxt").textContent = GD_TXT[a && l ? "both" : a ? "area" : "largo"];
+    $("gdaw").hidden = !a; $("gdlw").hidden = !l; $("gda").required = a; $("gdl").required = l;
+    $("gda").value = GEOM.area; $("gdl").value = GEOM.largo;
+    dlg.returnValue = "";
+    dlg.onclose = () => res(dlg.returnValue === "ok" ? {area:a ? $("gda").value : "", largo:l ? $("gdl").value : ""} : null);
+    dlg.showModal();
+  });
+}
+function prepFile(f, sheet) {
+  const src = SRC.get(f) || f, key = sheet || "";
+  let m = CONV.get(src); if (!m) CONV.set(src, m = new Map());
+  if (m.has(key)) return m.get(key);
+  const p = (async () => {
+    const post = async g => {
+      const fd = new FormData(); fd.append("file", src); if (key) fd.append("sheet", key);
+      if (g) { fd.append("area", g.area); fd.append("largo", g.largo); }
+      const r = await fetch("/api/normalizar", {method:"POST", body:fd}), d = await r.json();
+      if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "No se pudo leer el archivo.");
+      return d;
+    };
+    let d = await post(null);
+    if (d.formato === "necesita") {
+      const g = await askGeom(d.necesita);
+      if (g) { for (const k of ["area", "largo"]) if (g[k]) GEOM[k] = g[k]; d = await post(g); }
+      else d = {formato:"original", hojas:d.hojas, hoja:d.hoja};
+    }
+    let out = src;
+    if (d.formato === "convertido") { out = new File([d.csv], d.nombre, {type:"text/csv"}); SRC.set(out, src); }
+    INFO.set(out, d);
+    return out;
+  })();
+  m.set(key, p);
+  p.catch(() => m.delete(key));
+  return p;
+}
+// hojas del archivo original aunque se haya convertido
+const sheetsOf = (f, hojas, hoja) => { const i = INFO.get(f); return i && i.formato === "convertido" ? [i.hojas, i.hoja] : [hojas, hoja]; };
+function convLine(id, f) {
+  const el = $(id), d = f && INFO.get(f);
+  if (!d || d.formato !== "convertido") { el.innerHTML = ""; return; }
+  const n = d.muestras.length;
+  el.innerHTML = `<details class="fold"><summary>Convertido a formato FIME · ${n} ${n === 1 ? "probeta" : "probetas"}</summary>` +
+    d.deteccion.map(x => `<div class="notr"><b>${esc(x.probeta)}</b>${x.origen ? ` (${esc(x.origen)})` : ""}: ` +
+      x.mapa.map(c => `${esc(c.variable)} ← «${esc(c.columna)}» [${esc(c.unidad)}]`).join(" · ") + `</div>`).join("") +
+    d.notas.map(t => `<div>${esc(t)}</div>`).join("") + `<button class="ghost sm">Descargar FIME</button></details>`;
+  el.querySelector("button").onclick = () => save(d.csv, d.nombre, "text/csv");
+}
+
 // Pestaña «Graficar datos»: curvas de cada probeta y su media, sin ajuste
 const PL = {file:null, last:null, req:0};
 const plmsg = (h, k = "err") => $("plmsg").innerHTML = h ? `<div class="msg ${k}">${h}</div>` : "";
 async function plLoad(f, sheet, keep) {
   const id = ++PL.req;  // solo cuenta la respuesta de la última petición
-  PL.file = f; $("plfname").textContent = f.name; plmsg("Graficando…", "info");
+  plmsg("Leyendo el archivo…", "info");
+  try { f = await prepFile(f, sheet); } catch (e) { if (id === PL.req) plmsg(esc(e.message)); return; }
+  if (id !== PL.req) return;
+  sheet = sheetFor(f, sheet);
+  PL.file = f; $("plfname").textContent = srcName(f); convLine("plconv", f); plmsg("Graficando…", "info");
   const fd = new FormData();
   fd.append("file", f); fd.append("sheet", sheet || "");
   fd.append("var", keep ? $("plvar").value : "auto"); fd.append("rampa", $("plramp").checked ? "1" : "0");
@@ -1715,8 +1788,9 @@ async function plLoad(f, sheet, keep) {
     if (id !== PL.req) return;
     if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "No se pudo leer el archivo.");
     plmsg("");
-    $("plsheet").innerHTML = d.hojas.map(s => `<option ${s === d.hoja ? "selected" : ""}>${esc(s)}</option>`).join("");
-    $("plshw").hidden = d.hojas.length < 2;
+    const [hojas, hoja] = sheetsOf(f, d.hojas, d.hoja);
+    $("plsheet").innerHTML = hojas.map(s => `<option ${s === hoja ? "selected" : ""}>${esc(s)}</option>`).join("");
+    $("plshw").hidden = hojas.length < 2;
     if (!keep) {
       $("plvar").innerHTML = Object.entries(d.variables).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join("");
       $("plvar").value = d.var; plScales(d.var);
@@ -1727,7 +1801,7 @@ async function plLoad(f, sheet, keep) {
     $("plrampw").hidden = $("plrampn").hidden = !rel;
     $("plmean").disabled = $("plband").disabled = d.probetas.length < 2;
     $("plform").hidden = false;
-    PL.last = {...d, archivo:f.name, sheet:d.hoja};
+    PL.last = {...d, archivo:srcName(f), sheet:hoja};
     plShow();
   } catch (e) { if (id === PL.req) plmsg(esc(e.message)); }
 }
@@ -1799,9 +1873,12 @@ const CFEQ = [["C-Maxwell · x = (t/τ)<sup>α</sup>", String.raw`E(t)=E\,e^{-x}
 onKatex(() => $("cfeqs").innerHTML = CFEQ.map(([n, s]) => `<div class="eq">${n ? `<span class="lbl">${n}</span>` : ""}${tex(s)}</div>`).join(""));
 const cfmsg = (h, k = "err") => $("cfmsg").innerHTML = h ? `<div class="msg ${k}">${h}</div>` : "";
 async function cfLoad(which, f) {
-  CF[which] = f; $("cfname" + which).textContent = f.name; cfmsg("");
-  const fd = new FormData(); fd.append("file", f);
+  cfmsg("Leyendo el archivo…", "info");
   try {
+    f = await prepFile(f);
+    cfmsg("");
+    CF[which] = f; $("cfname" + which).textContent = srcName(f); convLine("cfconv" + which, f);
+    const fd = new FormData(); fd.append("file", f); if (sheetFor(f)) fd.append("sheet", sheetFor(f));
     const r = await fetch("/api/preview", {method:"POST", body:fd}), d = await r.json();
     if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "No se pudo leer el archivo.");
     const ss = d.samples || [];
@@ -1824,8 +1901,8 @@ $("cfrun").onclick = async () => {
   const tmin = parseFloat($("cftmin").value);
   if (!(tmin > 0)) return cfmsg("El tiempo mínimo debe ser mayor que 0 s.");
   const fd = new FormData();
-  if (CF.R) { fd.append("relax", CF.R); fd.append("relax_sample", $("cfsampR").value || "media"); }
-  if (CF.C) { fd.append("creep", CF.C); fd.append("creep_sample", $("cfsampC").value || "media"); }
+  if (CF.R) { fd.append("relax", CF.R); fd.append("relax_sample", $("cfsampR").value || "media"); fd.append("relax_sheet", sheetFor(CF.R)); }
+  if (CF.C) { fd.append("creep", CF.C); fd.append("creep_sample", $("cfsampC").value || "media"); fd.append("creep_sheet", sheetFor(CF.C)); }
   fd.append("t_min", String(tmin));
   $("cfrun").disabled = true; $("cfrun").textContent = "Ajustando…"; cfmsg("");
   try {
@@ -1951,9 +2028,12 @@ const ICEQ = [["Laplace", String.raw`\bar D(s)=\frac{1}{s^{2}\,\bar E(s)}`],
 onKatex(() => $("iceqs").innerHTML = ICEQ.map(([n, s]) => `<div class="eq">${n ? `<span class="lbl">${n}</span>` : ""}${tex(s)}</div>`).join(""));
 const icmsg = (h, k = "err") => $("icmsg").innerHTML = h ? `<div class="msg ${k}">${h}</div>` : "";
 async function icLoad(which, f) {
-  IC[which] = f; $("icname" + which).textContent = f.name; icmsg("");
-  const fd = new FormData(); fd.append("file", f);
+  icmsg("Leyendo el archivo…", "info");
   try {
+    f = await prepFile(f);
+    icmsg("");
+    IC[which] = f; $("icname" + which).textContent = srcName(f); convLine("icconv" + which, f);
+    const fd = new FormData(); fd.append("file", f); if (sheetFor(f)) fd.append("sheet", sheetFor(f));
     const r = await fetch("/api/preview", {method:"POST", body:fd}), d = await r.json();
     if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "No se pudo leer el archivo.");
     const ss = d.samples || [];
@@ -1977,8 +2057,8 @@ $("icrun").onclick = async () => {
   if (!(tmin > 0)) return icmsg("El tiempo mínimo debe ser mayor que 0 s.");
   if (!ms.length) return icmsg("Elige al menos un modelo.");
   const fd = new FormData();
-  fd.append("relax", IC.R); fd.append("relax_sample", $("icsampR").value || "media");
-  if (IC.C) { fd.append("creep", IC.C); fd.append("creep_sample", $("icsampC").value || "media"); }
+  fd.append("relax", IC.R); fd.append("relax_sample", $("icsampR").value || "media"); fd.append("relax_sheet", sheetFor(IC.R));
+  if (IC.C) { fd.append("creep", IC.C); fd.append("creep_sample", $("icsampC").value || "media"); fd.append("creep_sheet", sheetFor(IC.C)); }
   fd.append("t_min", String(tmin)); fd.append("models", JSON.stringify(ms));
   $("icrun").disabled = true; $("icrun").textContent = "Ajustando…"; icmsg("");
   try {
@@ -2361,5 +2441,13 @@ I18N.onChange(() => {
 });
 I18N.init();
 </script>
+<dialog id="geomdlg"><form method="dialog">
+  <h3 style="margin:0 0 8px">Faltan datos de la probeta</h3>
+  <p id="gdtxt" style="margin:0 0 6px"></p>
+  <div id="gdaw"><label for="gda">Área de la sección [mm²]</label><input type="number" id="gda" min="0" step="any"></div>
+  <div id="gdlw"><label for="gdl">Longitud inicial [mm]</label><input type="number" id="gdl" min="0" step="any"></div>
+  <small>Se usan para calcular σ = F/A y ε = ΔL/L₀ en todas las probetas del archivo.</small>
+  <div class="row" style="margin-top:12px"><button value="ok">Convertir</button><button value="cancel" class="ghost" formnovalidate>Usar el archivo tal cual</button></div>
+</form></dialog>
 </body>
 </html>
