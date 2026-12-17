@@ -22,10 +22,6 @@ window.I18N_EN = [
   [", paquete de código abierto de Isaac Y. Miranda-Valdez, Aaro Niinistö, Tero Mäkinen, Juha Lejon, Juha Koivisto y Mikko J. Alava (Aalto University). Referencia: Miranda-Valdez et al.,",
    ", an open-source package by Isaac Y. Miranda-Valdez, Aaro Niinistö, Tero Mäkinen, Juha Lejon, Juha Koivisto and Mikko J. Alava (Aalto University). Reference: Miranda-Valdez et al.,"],
   ["Proyecto independiente con fines académicos, sin afiliación con los autores de pyRheo.", "Independent academic project, not affiliated with the authors of pyRheo."],
-  ["Proyecto independiente con fines académicos, sin afiliación con los autores de pyRheo ni de pyDielectriX.", "Independent academic project, not affiliated with the authors of pyRheo or pyDielectriX."],
-  ["Modelos dieléctricos basados en", "Dielectric models based on"],
-  [", paquete de código abierto de Flor Y. Rentería-Baltiérrez, Jesús G. Puente-Córdova (Universidad Autónoma de Nuevo León) e Isaac Y. Miranda-Valdez (Aalto University). Referencia: Rentería-Baltiérrez et al.,",
-   ", an open-source package by Flor Y. Rentería-Baltiérrez, Jesús G. Puente-Córdova (Universidad Autónoma de Nuevo León) and Isaac Y. Miranda-Valdez (Aalto University). Reference: Rentería-Baltiérrez et al.,"],
   ["Creep · Relajación · SAOS · Tensión · Dieléctrico", "Creep · Relaxation · SAOS · Tension · Dielectric"],
   ["Dieléctrico", "Dielectric"],
   // Reporte de errores
