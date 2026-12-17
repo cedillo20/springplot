@@ -1,3 +1,4 @@
+import csv
 import hashlib
 import io
 import json
@@ -23,6 +24,7 @@ import dielectrico
 import fraccionario
 import graficar
 import interconversion
+import normalizar
 import engine
 from engine import IMPORT_ERROR, PYRHEO, available_models, fit_settings, model_eval, predict_response, recommend, run_fit
 
@@ -92,9 +94,14 @@ def read_raw(upload: UploadFile, raw: bytes, sheet: str = ""):
             used = sheet if sheet in sheets else sheets[0]
             return xl.parse(used, header=None), sheets, used
         try:
-            df = pd.read_csv(io.BytesIO(raw), sep=None, engine="python", header=None)
-        except UnicodeDecodeError:
-            df = pd.read_csv(io.BytesIO(raw), sep=None, engine="python", header=None, encoding="latin-1")
+            try:
+                df = pd.read_csv(io.BytesIO(raw), sep=None, engine="python", header=None)
+            except UnicodeDecodeError:
+                df = pd.read_csv(io.BytesIO(raw), sep=None, engine="python", header=None, encoding="latin-1")
+            if df.shape[1] < 2:
+                raise ValueError("una sola columna")
+        except (pd.errors.ParserError, pd.errors.EmptyDataError, ValueError, csv.Error):
+            df = normalizar.read_rows(raw)  # líneas de distinto largo: metadatos antes de los datos
         return _comma_decimal(df), ["datos"], "datos"
     except HTTPException:
         raise
@@ -235,6 +242,10 @@ def load_table(upload, raw, sheet="", sample="", single=False):
     fs, notes = fime_samples(rdf), []
     if not fs:
         fs, notes = labeled_samples(rdf, single) or (None, [])
+    if not fs:  # otro equipo u otro formato: se convierte al formato FIME si trae tensión y deformación
+        nz = normalizar.normalize(rdf)
+        if nz and "muestras" in nz:
+            fs, notes = {k: _with_moduli(v) for k, v in normalizar.fime_frames(nz["muestras"]).items()}, nz["notas"]
     if fs:
         cur = sample if sample in fs else next(iter(fs))
         return {"df": fs[cur], "sheets": sheets, "sheet": used, "samples": list(fs), "sample": cur, "fime": True, "all": fs,
@@ -242,6 +253,48 @@ def load_table(upload, raw, sheet="", sample="", single=False):
     if rdf.shape[0] < 2:
         raise HTTPException(400, "El archivo no tiene datos.")
     return {"df": generic_table(rdf), "sheets": sheets, "sheet": used, "samples": [], "sample": "", "fime": False, "all": None}
+
+
+@app.post("/api/normalizar")
+def normalizar_api(file: UploadFile = File(...), sheet: str = Form(""), area: str = Form(""), largo: str = Form("")):
+    """Convierte un archivo de otro equipo o formato al formato FIME. Con xlsx y sin hoja, usa la primera hoja que lo
+    permita. Si solo trae fuerza y desplazamiento, pide el área [mm²] y la longitud inicial [mm]."""
+    try:
+        a = float(area) if area.strip() else None
+        l = float(largo) if largo.strip() else None
+    except ValueError:
+        raise HTTPException(400, "El área y la longitud deben ser números.")
+    if any(v is not None and not (v > 0 and np.isfinite(v)) for v in (a, l)):
+        raise HTTPException(400, "El área y la longitud deben ser mayores que 0.")
+    raw = file.file.read()
+    if len(raw) > MAX_BYTES:
+        raise HTTPException(413, "El archivo pesa más de 10 MB.")
+    name = (file.filename or "datos").lower()
+    if name.endswith((".xlsx", ".xls")):
+        try:
+            xl = pd.ExcelFile(io.BytesIO(_zip_slashes(raw) if name.endswith(".xlsx") else raw))
+        except Exception:
+            raise HTTPException(400, "No pude leer el archivo. Usa .xlsx, .xls, .csv o .txt.")
+        sheets = [str(s) for s in xl.sheet_names]
+        cand = [sheet] if sheet in sheets else sheets
+        read = lambda sh: xl.parse(sh, header=None)
+    else:
+        rdf0, sheets, used0 = read_raw(file, raw)
+        cand, read = [used0], lambda sh: rdf0
+    base = {"hojas": sheets, "hoja": cand[0], "formato": "original"}
+    for sh in cand:
+        rdf = read(sh)
+        if fime_samples(rdf) or labeled_samples(rdf, False):
+            return {**base, "hoja": sh, "formato": "fime"}
+        nz = normalizar.normalize(rdf, a, l)
+        if nz and "necesita" in nz:
+            return {**base, "hoja": sh, "formato": "necesita", "necesita": nz["necesita"]}
+        if nz:
+            stem = (file.filename or "datos").rsplit(".", 1)[0]
+            return {**base, "hoja": sh, "formato": "convertido", "csv": normalizar.to_fime_csv(nz["muestras"]),
+                    "nombre": f"{stem}_FIME.csv", "muestras": list(nz["muestras"]), "notas": nz["notas"],
+                    "deteccion": nz["deteccion"]}
+    return base
 
 
 # Detección del ensayo
