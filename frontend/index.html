@@ -117,9 +117,18 @@ small{color:var(--mute)}
 .pcard td{white-space:normal}.pcard td:nth-child(2){white-space:nowrap}
 .pcard tr.imp td:first-child,.pcard tr.imp td:nth-child(2){font-weight:700}
 .pcard tr.der td{font-style:italic;color:var(--mute)}
+/* barra de actividad */
+#busy{position:fixed;top:0;left:0;right:0;z-index:50;display:none;pointer-events:none}
+#busy.on{display:block}
+#busy .bar{height:4px;background:rgba(255,255,255,.25);overflow:hidden}
+#busy .bar i{display:block;height:100%;width:35%;background:var(--hdr2);animation:busy 1.2s ease-in-out infinite}
+#busy .lbl{width:max-content;max-width:90%;margin:6px auto 0;padding:4px 12px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--mute);font-size:.85em;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+@keyframes busy{0%{margin-left:-35%}100%{margin-left:100%}}
+@media (prefers-reduced-motion:reduce){#busy .bar i{animation:none;width:100%;opacity:.6}}
 </style>
 </head>
 <body>
+<div id="busy" role="status" aria-live="polite"><div class="bar"><i></i></div><div class="lbl" id="busylbl"></div></div>
 <header>
   <svg class="hdeco" viewBox="0 0 640 200" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
     <g stroke="#ffffff" stroke-opacity=".09" stroke-width="1">
@@ -554,6 +563,21 @@ small{color:var(--mute)}
 
 <script>
 const $ = id => document.getElementById(id);
+// Barra de actividad: se muestra si una petición a /api tarda más de 0.4 s
+const BUSY = {n:0, timer:null, msgs:{"/api/normalizar":"Leyendo el archivo…","/api/preview":"Leyendo el archivo…","/api/fit":"Ajustando los modelos…","/api/conformable":"Ajustando los modelos conformables…","/api/interconversion":"Calculando la interconversión…","/api/graficar":"Graficando los datos…","/api/tensile":"Analizando el ensayo de tensión…","/api/predict":"Calculando la predicción…","/api/alpha":"Calculando el orden fraccionario…","/api/fraccionario":"Calculando el orden fraccionario…"}};
+const _fetch = window.fetch.bind(window);
+window.fetch = async function(url, opts) {
+  const u = typeof url === "string" ? url : (url && url.url) || "";
+  if (!u.startsWith("/api/") || u === "/api/status") return _fetch(url, opts);
+  BUSY.n++;
+  const msg = BUSY.msgs[u.split("?")[0]] || "Procesando…";
+  if (BUSY.n === 1) BUSY.timer = setTimeout(() => { $("busylbl").textContent = msg; $("busy").classList.add("on"); }, 400);
+  else if ($("busy").classList.contains("on")) $("busylbl").textContent = msg;
+  try { return await _fetch(url, opts); }
+  finally {
+    if (--BUSY.n <= 0) { BUSY.n = 0; clearTimeout(BUSY.timer); $("busy").classList.remove("on"); }
+  }
+};
 const LABELS = {relaxation:["Columna de tiempo","Columna G(t) o E(t)"],creep:["Columna de tiempo","Columna J(t) o D(t)"],
   saos:["Columna ω","Columna G′"],steady:["Columna γ̇","Columna η"],tension:["Columna de deformación","Columna de esfuerzo"]};
 const AXES = {relaxation:["t [s]","G(t) [Pa]"],creep:["t [s]","J(t) [1/Pa]"],saos:["ω [rad/s]","G′, G″ [Pa]"],steady:["γ̇ [1/s]","η [Pa·s]"],tension:["Deformación [%]","Esfuerzo [MPa]"]};
