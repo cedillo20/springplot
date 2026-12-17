@@ -29,6 +29,7 @@ El botón ES/EN de arriba a la derecha cambia la página a inglés y se recuerda
   - Fila 1: muestras (M1, M2, …); fila 2: nombres de columna; fila 3: unidades; desde la fila 4: datos.
   - Se detecta el tipo de ensayo y, en creep y relajación, se corrige la rampa de carga.
 - **Encabezados con la probeta**: columnas como `Tiempo_M1`, `Tension_M1`, `Deformacion_M1` (también `M1 Tiempo` o `Tension (M1)`, en español o inglés), con las unidades en la segunda fila o entre corchetes; se convierten kPa, Pa, mm/mm, min y similares. Se leen como el formato FIME. En «Graficar datos», una tabla con tiempo, tensión y deformación sin probeta se toma como M1.
+- **Otros formatos (conversión automática)**: al subir un archivo, la página lo convierte al formato FIME sin elegir columnas. Salta los metadatos antes de los datos (por ejemplo, los de MTS), reconoce las columnas por su nombre en español o inglés (tiempo, fuerza, desplazamiento o deflectómetro, tensión, deformación), pasa las unidades a s, N, mm, MPa y %, separa las probetas que vengan en bloques y, en un xlsx, usa la primera hoja con datos de ensayo. Si el archivo solo trae fuerza y desplazamiento, pide el área de la sección y la longitud inicial. En compresión toma el valor absoluto. La página muestra qué columna usó para cada variable y permite descargar el archivo convertido. Una tabla que ya viene como D(t) o E(t) contra el tiempo no se convierte.
 - **Otro formato**: una fila de encabezados y luego los datos; las columnas se eligen en la página.
 - **Dieléctrico**: `.csv`, `.txt` o `.prn` (separados por comas o tabuladores) o Excel, con columnas de frecuencia (Hz o rad/s), parte real y parte imaginaria; el formato de pyDielectriX (`frequency`, `real`, `imag`) se reconoce solo.
 
@@ -59,6 +60,7 @@ Si pyRheo no se puede importar, la página usa un respaldo con SciPy (Maxwell y 
 - `backend/modelos_doctor.py`: conversión de los parámetros de pyRheo a la notación E, τ, α.
 - `backend/tensile.py`: análisis ASTM D638-14.
 - `backend/graficar.py`: curvas por probeta y su media para «Graficar datos».
+- `backend/normalizar.py`: conversión de archivos de otros equipos al formato FIME.
 - `backend/interconversion.py`: método de Talbot y ajuste a la relajación para «Interconversión».
 - `backend/dielectrico.py`: modelos de relajación dieléctrica y su ajuste.
 - `backend/fraccionario.py`: curvas de springpot, FMM, KVF y ZFM para «Orden fraccionario» (Mittag-Leffler con serie, Garrappa y serie asintótica).
@@ -79,6 +81,7 @@ Si pyRheo no se puede importar, la página usa un respaldo con SciPy (Maxwell y 
 | POST | `/api/predict` | Evaluación de un modelo ajustado en otra respuesta |
 | POST | `/api/alpha` | Curva de un modelo ajustado con otro α |
 | POST | `/api/fraccionario` | Curva de springpot, FMM, KVF o ZFM con E, τ y α dados |
+| POST | `/api/normalizar` | Convierte un archivo de otro equipo o formato al formato FIME |
 | POST | `/api/graficar` | Curvas de cada probeta de un archivo FIME y su media |
 | POST | `/api/conformable` | Springpot y modelos conformables (C-Maxwell, C-Kelvin-Voigt, C-Zener) en relajación y creep, predicción cruzada y producto E·D |
 | POST | `/api/interconversion` | Ajuste a E(t) y D(t) predicha por Talbot; error contra el creep medido |
