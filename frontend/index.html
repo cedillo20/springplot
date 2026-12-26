@@ -104,12 +104,13 @@ small{color:var(--mute)}
 .tabs button:focus-visible{outline-color:#fff}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .plot3{height:520px;margin-bottom:10px}
-.pcards{display:grid;gap:14px}
+.pcards{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media(max-width:520px){.pcard{overflow-x:auto}}
 .pcard{border:1px solid color-mix(in srgb,var(--c) 35%,var(--line));border-left:5px solid var(--c);border-radius:6px;padding:12px 14px;
   background:color-mix(in srgb,var(--c) 7%,#fff)}
 .pcard h3{margin:0 0 6px;font:600 15px "Public Sans",sans-serif;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .pcard h3 small{font-weight:400}
-#cfeqs .eq,#iceqs .eq{overflow-x:auto;overflow-y:hidden;padding:2px 0;font-size:14px}#cfeqs .eq .lbl,#iceqs .eq .lbl{font-size:12px;color:var(--mute)}
+#cfeqs .eq,#iceqs .eq,#hyper .eq{overflow-x:auto;overflow-y:hidden;padding:2px 0;font-size:14px}#cfeqs .eq .lbl,#iceqs .eq .lbl{font-size:12px;color:var(--mute)}
 .pcard .eq{overflow-x:auto;overflow-y:hidden;padding:2px 0;font-size:14px}
 .pcard .eq .lbl{font-size:12px;color:var(--mute)}
 #geq{overflow-x:auto;overflow-y:hidden;padding:2px 0}#geq .katex{font-size:1.05em}
@@ -639,7 +640,7 @@ fetch("/api/status").then(r => r.json()).then(s => { status = s; renderModels();
 function renderModels() {
   const t = $("test").value, list = (status && status.models[t]) || [];
   $("mlab").hidden = $("models").hidden = t === "tension";
-  $("run").textContent = t === "tension" ? "Analizar" : "Ajustar";
+  runBtn();
   const recList = (status && status.recommend_models && status.recommend_models[t]) || [];
   const shown = list.filter(m => m !== "auto");
   $("models").innerHTML = (t === "tension" ? "" :
@@ -705,21 +706,33 @@ $("sheet").onchange = () => load(file, $("sheet").value);
 $("sample").onchange = () => load(file, $("sheet").value, $("sample").value);
 async function load(f, sheet, sample, force = false) {
   if (!f) return;
-  const prevFile = file;
+  const src = f, m = mode, id = ++LOADS[m];  // solo cuenta el último archivo elegido en esta pestaña
+  // true si ya no hay que seguir; si se cambió de pestaña, el archivo se abre al volver
+  const stale = () => {
+    if (id !== LOADS[m]) return true;
+    if (mode === m) return false;
+    ST[m] = {...ST[m], pending:[src, sheet, sample, force]};
+    return true;
+  };
+  // el archivo anterior y su resultado se conservan
+  const fail = t => {
+    noteHtml(`<span>${esc(t)}</span>` + (file ? ` <span>Sigue cargado «${esc(srcName(file))}».</span>` : ""), "err");
+    if (file && prevData) { $("sheet").value = sheetsOf(file, prevData.sheets, prevData.sheet)[1]; $("sample").value = prevData.sample; }
+  };
   note("Leyendo el archivo…", "info");
-  try { f = await prepFile(f, sheet); } catch (e) { note(e.message, "err"); return; }
-  note("");
+  try { f = await prepFile(f, sheet); } catch (e) { if (!stale()) fail(e.message); return; }
+  if (stale()) return;
   sheet = sheetFor(f, sheet);
-  file = f; $("fname").textContent = srcName(f); convLine("fconv", f);
   const fd = new FormData(); fd.append("file", f); if (sheet) fd.append("sheet", sheet); if (sample) fd.append("sample", sample);
   let r, d;
   try { r = await fetch("/api/preview", {method:"POST", body:fd}); d = await r.json(); }
-  catch (e) { note("No pude leer la respuesta del servidor. Si es la primera petición, espera unos segundos y vuelve a intentar.", "err"); return; }
-  if (!r.ok) { note(d.detail || "Error al leer el archivo.", "err"); return; }
+  catch (e) { if (!stale()) fail("No pude leer la respuesta del servidor. Si es la primera petición, espera unos segundos y vuelve a intentar."); return; }
+  if (stale()) return;
+  if (!r.ok) { fail(d.detail || "Error al leer el archivo."); return; }
+  note("");
   // archivo de la otra pestaña: se ofrece moverlo
   const g = d.guess || {}, other = force ? "" : mode === "ten" ? (g.test && g.test !== "tension" ? "fit" : "") : (g.test === "tension" ? "ten" : "");
   if (other) {
-    file = prevFile; $("fname").textContent = prevFile ? srcName(prevFile) : ""; convLine("fconv", prevFile);
     noteHtml(`<b>${esc(f.name)}</b> parece un ensayo de <b>${esc(TESTNAME[g.test])}</b>. ` +
       `<button class="ghost sm" id="gomode">Abrirlo en «${other === "ten" ? "Tensión" : "Ajuste de datos"}»</button> ` +
       `<button class="ghost sm" id="gohere">Usarlo aquí</button>`);
@@ -727,12 +740,39 @@ async function load(f, sheet, sample, force = false) {
     $("gohere").onclick = () => load(f, sheet, sample, true);
     return;
   }
+  file = f; convLine("fconv", f);
   clearResult(); prevData = d; renderPreview(d);
+}
+
+// Cálculo en curso de «Ajuste de datos» y de «Tensión»: cambiar de archivo, hoja o muestra lo cancela
+const LOADS = {fit:0, ten:0}, RUN = {fit:null, ten:null};
+const STALE = "Los datos cambiaron durante el cálculo y el resultado se descartó. Vuelve a calcular.";
+function runBtn() {
+  const ten = $("test").value === "tension", busy = RUN[mode];
+  $("run").disabled = !!busy || !file;
+  $("run").textContent = busy ? (ten ? "Analizando…" : "Ajustando…") : ten ? "Analizar" : "Ajustar";
+}
+// Manda el cálculo y entrega el resultado en su pestaña, aunque ya se esté viendo otra
+async function runCalc(url, fd, failMsg, build, render) {
+  const m = mode, ctl = RUN[m] = new AbortController();
+  runBtn(); note("");
+  let res = null, msg = "", err = "";
+  try {
+    const r = await fetch(url, {method:"POST", body:fd, signal:ctl.signal}), d = await r.json();
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : failMsg);
+    res = build(d); msg = d.note || "";
+  } catch (e) { err = ctl.signal.aborted ? STALE : e.message; }
+  RUN[m] = null;
+  if (mode !== m) { ST[m] = {...ST[m], last:res, msg:err || msg ? `<div class="msg ${err ? "err" : "info"}">${esc(err || msg)}</div>` : ""}; return; }
+  runBtn();
+  if (err) { clearResult(); note(err, "err"); return; }
+  last = res; render(res);
+  if (msg) note(msg);
 }
 
 // otro archivo o ajuste fallido: se quita el resultado anterior (también de Predicción)
 function clearResult() {
-  last = null; predFor = null;
+  RUN[mode]?.abort(); last = null; predFor = null;
   $("res").hidden = true; $("alw").hidden = true; $("predsec").hidden = true; $("pmsg").innerHTML = "";
 }
 
@@ -757,7 +797,7 @@ function renderPreview(d) {
   $("prevt").innerHTML = `<table><tr>${d.columns.map(c => `<th>${esc(c)}</th>`).join("")}</tr>` +
     d.head.map(r => `<tr>${r.map(v => `<td>${v === null ? "" : esc(v)}</td>`).join("")}</tr>`).join("") + `</table>`;
   $("previnfo").textContent = `${d.rows} filas de datos${d.format ? " · formato " + d.format : ""}${g.test ? " · ensayo detectado: " + TESTNAME[g.test] : ""}`;
-  $("prevd").open = true; $("prev").hidden = false; $("run").disabled = false;
+  $("prevd").open = true; $("prev").hidden = false; runBtn();
 }
 
 async function runTensile() {
@@ -770,17 +810,13 @@ async function runTensile() {
   if (hm && !(parseFloat(hm) > 0)) { note("La deformación máxima del ajuste hiperelástico debe ser mayor que 0 %.", "err"); return; }
   fd.append("hyper_max", hm);
   if (!isFime) { fd.append("strain_unit", $("sunit").value); fd.append("stress_unit", $("tunit").value); }
-  $("run").disabled = true; $("run").textContent = "Analizando…"; note("");
-  try {
-    const r = await fetch("/api/tensile", {method:"POST", body:fd}), d = await r.json();
-    if (!r.ok) throw new Error(d.detail || "Error en el análisis.");
+  const meta = {archivo:file.name, hoja:$("sheet").value, secante_designada:sec, hiperelastico_hasta_pct:hm ? parseFloat(hm) : null};
+  await runCalc("/api/tensile", fd, "Error en el análisis.", d => {
     // D638 10.3 Nota 11 y 11.3.2: deformación por separación de mordazas
     const nominal = d.verificaciones.some(c => c.clausula.startsWith("10.3") && c.estado === "aviso");
     const xlab = nominal ? "Deformación nominal [%]" : "Deformación [%]";
-    last = {test:"tension", tensile:d.results, d638:d, xlabel:xlab, meta:{archivo:file.name, hoja:$("sheet").value, formato:d.format || "", secante_designada:sec, hiperelastico_hasta_pct:hm ? parseFloat(hm) : null}};
-    renderTension(last);
-  } catch (e) { clearResult(); note(e.message, "err"); }
-  $("run").disabled = false; $("run").textContent = "Analizar";
+    return {test:"tension", tensile:d.results, d638:d, xlabel:xlab, meta:{...meta, formato:d.format || ""}};
+  }, renderTension);
 }
 
 function renderTension(L, scroll = true) {
@@ -888,15 +924,9 @@ $("run").onclick = async () => {
   fd.append("file", file); fd.append("test", t); fd.append("x_col", $("xc").value);
   fd.append("y_col", $("yc").value); fd.append("y2_col", t === "saos" ? $("y2c").value : "");
   fd.append("models", JSON.stringify(models)); fd.append("sheet", $("sheet").value); fd.append("sample", $("sample").value); fd.append("trim", $("trim").checked ? "1" : "0"); fd.append("weighting", $("wmode").value); fd.append("tolerancia", $("tolpct").value || "1"); fd.append("sensitivity", $("sens").checked ? "1" : "0");
-  $("run").disabled = true; $("run").textContent = "Ajustando…"; note("");
-  try {
-    const r = await fetch("/api/fit", {method:"POST", body:fd}), d = await r.json();
-    if (!r.ok) throw new Error(d.detail || "Error en el ajuste.");
-    last = {...d, test:t, meta:{archivo:file.name, hoja:fd.get("sheet"), muestra:fd.get("sample"), n_muestras:$("sample").options.length, columna_x:fd.get("x_col"), columna_y:fd.get("y_col"),
-      columna_y2:fd.get("y2_col"), quitar_rampa:fd.get("trim") === "1", modelos_solicitados:models}}; show(last);
-    if (d.note) note(d.note);
-  } catch (e) { clearResult(); note(e.message, "err"); }
-  $("run").disabled = false; $("run").textContent = "Ajustar";
+  const meta = {archivo:file.name, hoja:fd.get("sheet"), muestra:fd.get("sample"), n_muestras:$("sample").options.length, columna_x:fd.get("x_col"), columna_y:fd.get("y_col"),
+    columna_y2:fd.get("y2_col"), quitar_rampa:fd.get("trim") === "1", modelos_solicitados:models};
+  await runCalc("/api/fit", fd, "Error en el ajuste.", d => ({...d, test:t, meta}), show);
 };
 
 function show(d, scroll = true) {
@@ -1470,6 +1500,8 @@ function restoreMode() {
   modelCounts(); advSummary();
   if (last) { if (last.test === "tension") renderTension(last, false); else show(last, false); }
   $("msg").innerHTML = S.msg || "";
+  runBtn();
+  if (S.pending) load(...S.pending);  // archivo que se estaba leyendo al salir de la pestaña
 }
 
 // Predicción del modelo ajustado en otra respuesta
@@ -1881,7 +1913,7 @@ $("plcsv").onclick = () => {
 };
 
 // Pestaña experimental «Conformable»
-const CF = {R:null, C:null, last:null};
+const CF = {R:null, C:null, last:null, req:{}, run:null};
 const CFM = ["SpringPot", "ConformableMaxwell", "ConformableKelvinVoigt", "ConformableZener"];
 const CFC = {SpringPot:COLORS[0], ConformableMaxwell:COLORS[1], ConformableKelvinVoigt:COLORS[3], ConformableZener:COLORS[2]};
 const CFU = {V:"MPa·s<sup>α</sup>", E:"MPa", E_inf:"MPa", E1:"MPa", E0:"MPa", tau:"s", tau_c:"s", alpha:"", producto_EJ:""};
@@ -1896,19 +1928,22 @@ const CFEQ = [["C-Maxwell · x = (t/τ)<sup>α</sup>", String.raw`E(t)=E\,e^{-x}
 onKatex(() => $("cfeqs").innerHTML = CFEQ.map(([n, s]) => `<div class="eq">${n ? `<span class="lbl">${n}</span>` : ""}${tex(s)}</div>`).join(""));
 const cfmsg = (h, k = "err") => $("cfmsg").innerHTML = h ? `<div class="msg ${k}">${h}</div>` : "";
 async function cfLoad(which, f) {
+  const id = CF.req[which] = (CF.req[which] || 0) + 1;  // solo cuenta el último archivo elegido
   cfmsg("Leyendo el archivo…", "info");
   try {
     f = await prepFile(f);
-    cfmsg("");
-    CF[which] = f; $("cfname" + which).textContent = srcName(f); convLine("cfconv" + which, f);
     const fd = new FormData(); fd.append("file", f); if (sheetFor(f)) fd.append("sheet", sheetFor(f));
     const r = await fetch("/api/preview", {method:"POST", body:fd}), d = await r.json();
+    if (id !== CF.req[which]) return;
     if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "No se pudo leer el archivo.");
+    cfmsg("");
+    CF[which] = f; $("cfname" + which).textContent = srcName(f); convLine("cfconv" + which, f);
+    CF.run?.abort(); CF.last = null; $("cfres").hidden = true;  // el resultado era del archivo anterior
     const ss = d.samples || [];
     $("cfsamp" + which).innerHTML = (ss.length > 1 ? `<option value="media">Media de las probetas</option>` : "") + ss.map(x => `<option>${esc(x)}</option>`).join("");
     $("cfsamp" + which + "w").hidden = ss.length < 2;
-  } catch (e) { cfmsg(esc(e.message)); }
-  $("cfrun").disabled = !(CF.R || CF.C);
+  } catch (e) { if (id !== CF.req[which]) return; cfmsg(esc(e.message)); }
+  $("cfrun").disabled = !!CF.run || !(CF.R || CF.C);
 }
 for (const w of ["R", "C"]) {
   const drop = $("cfdrop" + w), inp = $("cffile" + w);
@@ -1927,13 +1962,14 @@ $("cfrun").onclick = async () => {
   if (CF.R) { fd.append("relax", CF.R); fd.append("relax_sample", $("cfsampR").value || "media"); fd.append("relax_sheet", sheetFor(CF.R)); }
   if (CF.C) { fd.append("creep", CF.C); fd.append("creep_sample", $("cfsampC").value || "media"); fd.append("creep_sheet", sheetFor(CF.C)); }
   fd.append("t_min", String(tmin));
+  const ctl = CF.run = new AbortController();
   $("cfrun").disabled = true; $("cfrun").textContent = "Ajustando…"; cfmsg("");
   try {
-    const r = await fetch("/api/conformable", {method:"POST", body:fd}), d = await r.json();
+    const r = await fetch("/api/conformable", {method:"POST", body:fd, signal:ctl.signal}), d = await r.json();
     if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Error en el ajuste.");
     CF.last = d; cfShow(d);
-  } catch (e) { cfmsg(esc(e.message)); }
-  $("cfrun").disabled = false; $("cfrun").textContent = "Ajustar";
+  } catch (e) { cfmsg(esc(ctl.signal.aborted ? STALE : e.message)); }
+  CF.run = null; $("cfrun").disabled = false; $("cfrun").textContent = "Ajustar";
 };
 const CFT = {relaxation:["Relajación", "E(t) [MPa]"], creep:["Creep", "D(t) [1/MPa]"]};
 const cfL = () => ({paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", font:{color:"#17222d"}, margin:{t:30, r:10}});
@@ -2038,7 +2074,7 @@ $("cfcsv").onclick = () => {
 };
 
 // Pestaña «Interconversión»: relajación → creep con Talbot
-const IC = {R:null, C:null, last:null};
+const IC = {R:null, C:null, last:null, req:{}, run:null};
 const ICC = {SpringPot:COLORS[0], Maxwell:COLORS[5], FractionalMaxwellGel:COLORS[1], FractionalKelvinVoigtS:COLORS[2], FractionalZenerSolidS:COLORS[3], Prony:COLORS[4]};
 const ICU = {V:"MPa·s<sup>α</sup>", E:"MPa", E_r:"MPa", E_u:"MPa", E_inf:"MPa", tau:"s", tau_sigma:"s", alpha:""};
 const ICS = {V:"V", E:"E", E_r:"E<sub>r</sub>", E_u:"E<sub>u</sub>", E_inf:"E<sub>∞</sub>", tau:"τ", tau_sigma:"τ<sub>σ</sub>", alpha:"α"};
@@ -2051,19 +2087,22 @@ const ICEQ = [["Laplace", String.raw`\bar D(s)=\frac{1}{s^{2}\,\bar E(s)}`],
 onKatex(() => $("iceqs").innerHTML = ICEQ.map(([n, s]) => `<div class="eq">${n ? `<span class="lbl">${n}</span>` : ""}${tex(s)}</div>`).join(""));
 const icmsg = (h, k = "err") => $("icmsg").innerHTML = h ? `<div class="msg ${k}">${h}</div>` : "";
 async function icLoad(which, f) {
+  const id = IC.req[which] = (IC.req[which] || 0) + 1;  // solo cuenta el último archivo elegido
   icmsg("Leyendo el archivo…", "info");
   try {
     f = await prepFile(f);
-    icmsg("");
-    IC[which] = f; $("icname" + which).textContent = srcName(f); convLine("icconv" + which, f);
     const fd = new FormData(); fd.append("file", f); if (sheetFor(f)) fd.append("sheet", sheetFor(f));
     const r = await fetch("/api/preview", {method:"POST", body:fd}), d = await r.json();
+    if (id !== IC.req[which]) return;
     if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "No se pudo leer el archivo.");
+    icmsg("");
+    IC[which] = f; $("icname" + which).textContent = srcName(f); convLine("icconv" + which, f);
+    IC.run?.abort(); IC.last = null; $("icres").hidden = true;  // el resultado era del archivo anterior
     const ss = d.samples || [];
     $("icsamp" + which).innerHTML = (ss.length > 1 ? `<option value="media">Media de las probetas</option>` : "") + ss.map(x => `<option>${esc(x)}</option>`).join("");
     $("icsamp" + which + "w").hidden = ss.length < 2;
-  } catch (e) { icmsg(esc(e.message)); }
-  $("icrun").disabled = !IC.R;
+  } catch (e) { if (id !== IC.req[which]) return; icmsg(esc(e.message)); }
+  $("icrun").disabled = !!IC.run || !IC.R;
 }
 for (const w of ["R", "C"]) {
   const drop = $("icdrop" + w), inp = $("icfile" + w);
@@ -2083,13 +2122,14 @@ $("icrun").onclick = async () => {
   fd.append("relax", IC.R); fd.append("relax_sample", $("icsampR").value || "media"); fd.append("relax_sheet", sheetFor(IC.R));
   if (IC.C) { fd.append("creep", IC.C); fd.append("creep_sample", $("icsampC").value || "media"); fd.append("creep_sheet", sheetFor(IC.C)); }
   fd.append("t_min", String(tmin)); fd.append("models", JSON.stringify(ms));
+  const ctl = IC.run = new AbortController();
   $("icrun").disabled = true; $("icrun").textContent = "Ajustando…"; icmsg("");
   try {
-    const r = await fetch("/api/interconversion", {method:"POST", body:fd}), d = await r.json();
+    const r = await fetch("/api/interconversion", {method:"POST", body:fd, signal:ctl.signal}), d = await r.json();
     if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Error en el ajuste.");
     IC.last = d; icShow(d);
-  } catch (e) { icmsg(esc(e.message)); }
-  $("icrun").disabled = false; $("icrun").textContent = "Ajustar y predecir";
+  } catch (e) { icmsg(esc(ctl.signal.aborted ? STALE : e.message)); }
+  IC.run = null; $("icrun").disabled = false; $("icrun").textContent = "Ajustar y predecir";
 };
 function icShow(d) {
   const fg = "#17222d", L = cfL(), A = cfA, ok = d.fits.filter(f => !f.error), Rr = d.relaxation, C = d.creep;

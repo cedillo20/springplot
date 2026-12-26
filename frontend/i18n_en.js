@@ -864,5 +864,10 @@ window.I18N_EN = [
   ["{s}: {s} tenía el signo contrario al de {s}; se invirtió.", "{1}: {2} had the opposite sign to {3}; it was inverted."],
   ["El área y la longitud deben ser números.", "The area and the length must be numbers."],
   ["El área y la longitud deben ser mayores que 0.", "The area and the length must be greater than 0."],
+  ["Los datos cambiaron durante el cálculo y el resultado se descartó. Vuelve a calcular.", "The data changed during the calculation and the result was discarded. Run it again."],
+  ["Sigue cargado «{s}».", "“{1}” is still loaded."],
+  ["Alguna probeta no tiene datos válidos de tiempo, tensión y deformación.", "Some specimen has no valid time, stress and strain data."],
+  ["Elige columnas distintas para cada variable.", "Choose a different column for each variable."],
+  ["No se pudieron procesar estos datos. Revisa el archivo y las columnas elegidas.", "These data could not be processed. Check the file and the chosen columns."],
 ];
 
