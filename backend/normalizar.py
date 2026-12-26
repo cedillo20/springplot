@@ -40,9 +40,10 @@ def _num(v):
     if isinstance(v, str):
         v = v.strip().replace(",", ".")
     try:
-        return float(v)
+        x = float(v)
     except (TypeError, ValueError):
         return np.nan
+    return x if np.isfinite(x) else np.nan
 
 
 def _cell_unit(s):

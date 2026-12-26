@@ -1,3 +1,5 @@
+import codecs
+import contextlib
 import csv
 import hashlib
 import io
@@ -9,10 +11,11 @@ import unicodedata
 import zipfile
 from pathlib import Path
 
+import anyio.to_thread
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import Dict, List, Optional
@@ -30,6 +33,9 @@ from engine import IMPORT_ERROR, PYRHEO, available_models, fit_settings, model_e
 
 MAX_BYTES = 10 * 1024 * 1024
 MAX_POINTS = 150  # intervalos logarítmicos que se ajustan
+BIG_BYTES = 1024 * 1024  # desde este tamaño, un archivo es grande
+_BIG_SLOT = threading.BoundedSemaphore(1)  # los archivos grandes se leen de uno en uno, por la memoria
+THREADS = 100  # peticiones simultáneas; un ajuste ocupa la suya mientras espera turno
 FRONT = Path(__file__).resolve().parent.parent / "frontend"
 
 # Columnas calculadas en archivos FIME (esfuerzo en MPa, deformación en %)
@@ -39,8 +45,15 @@ G_NAME = "E(t) = Tensión/Deformación [MPa]"
 app = FastAPI(title="SpringPlot")
 
 
+@app.exception_handler(Exception)
+async def unexpected(request, exc):
+    """Error no previsto: respuesta en JSON para que la página muestre un mensaje."""
+    return JSONResponse({"detail": "No se pudieron procesar estos datos. Revisa el archivo y las columnas elegidas."}, 500)
+
+
 @app.middleware("http")
 async def revalidate(request, call_next):
+    anyio.to_thread.current_default_thread_limiter().total_tokens = THREADS
     """La página y sus archivos se revalidan en cada visita, para que tras un despliegue no quede una versión vieja."""
     resp = await call_next(request)
     if request.url.path == "/" or request.url.path.startswith("/static/"):
@@ -82,6 +95,44 @@ def _zip_slashes(raw: bytes) -> bytes:
     return out.getvalue()
 
 
+def _utf8(raw: bytes) -> bytes:
+    """Texto UTF-16 con BOM (el «Texto Unicode» de Excel) a UTF-8."""
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return raw.decode("utf-16", errors="replace").encode("utf-8")
+    return raw
+
+
+def _read_csv(raw: bytes, encoding: str) -> pd.DataFrame:
+    """CSV sin encabezado con separador detectado. Los archivos grandes usan el lector en C, más rápido y con menos memoria."""
+    if len(raw) >= BIG_BYTES:
+        try:
+            sep = csv.Sniffer().sniff(raw.split(b"\n", 1)[0].decode(encoding)).delimiter
+        except csv.Error:
+            sep = ""
+        if sep and sep in ",;\t":
+            return pd.read_csv(io.BytesIO(raw), sep=sep, header=None, encoding=encoding, low_memory=False)
+    return pd.read_csv(io.BytesIO(raw), sep=None, engine="python", header=None, encoding=encoding)
+
+
+def _finite(df: pd.DataFrame) -> pd.DataFrame:
+    """Los infinitos cuentan como datos faltantes."""
+    return df.replace([np.inf, -np.inf], np.nan)
+
+
+def _model_list(models: str, valid) -> list:
+    """Lista JSON de modelos de la solicitud, sin los que no existen ni los repetidos."""
+    try:
+        ms = json.loads(models)
+    except ValueError:
+        ms = None
+    if not isinstance(ms, list):
+        raise HTTPException(400, "Datos de la solicitud no válidos.")
+    ms = list(dict.fromkeys(m for m in ms if isinstance(m, str) and m in valid))
+    if not ms:
+        raise HTTPException(400, "Elige al menos un modelo.")
+    return ms
+
+
 def read_raw(upload: UploadFile, raw: bytes, sheet: str = ""):
     """Lee el archivo sin encabezado. Devuelve (tabla, hojas, hoja usada)."""
     if len(raw) > MAX_BYTES:
@@ -93,11 +144,12 @@ def read_raw(upload: UploadFile, raw: bytes, sheet: str = ""):
             sheets = [str(s) for s in xl.sheet_names]
             used = sheet if sheet in sheets else sheets[0]
             return xl.parse(used, header=None), sheets, used
+        raw = _utf8(raw)
         try:
             try:
-                df = pd.read_csv(io.BytesIO(raw), sep=None, engine="python", header=None)
+                df = _read_csv(raw, "utf-8")
             except UnicodeDecodeError:
-                df = pd.read_csv(io.BytesIO(raw), sep=None, engine="python", header=None, encoding="latin-1")
+                df = _read_csv(raw, "latin-1")
             if df.shape[1] < 2:
                 raise ValueError("una sola columna")
         except (pd.errors.ParserError, pd.errors.EmptyDataError, ValueError, csv.Error):
@@ -118,7 +170,7 @@ def generic_table(rdf: pd.DataFrame) -> pd.DataFrame:
         names.append(n if seen[n] == 1 else f"{n} ({seen[n]})")
     df = rdf.iloc[1:].reset_index(drop=True)
     df.columns = names
-    return df.infer_objects()
+    return _finite(df.infer_objects())
 
 
 def fime_meta(df: pd.DataFrame):
@@ -146,7 +198,7 @@ def fime_samples(rdf: pd.DataFrame):
             n = str(rdf.iloc[1, j]).strip() if pd.notna(rdf.iloc[1, j]) else ""
             u = str(rdf.iloc[2, j]).strip() if pd.notna(rdf.iloc[2, j]) else ""
             names.append(f"{n} [{u}]" if n and u else (n or f"columna {j + 1}"))
-        sub = rdf.iloc[3:, s:e].apply(pd.to_numeric, errors="coerce")
+        sub = _finite(rdf.iloc[3:, s:e].apply(pd.to_numeric, errors="coerce"))
         sub.columns = names
         sub = sub.dropna(how="all").reset_index(drop=True)
         m = fime_meta(sub)
@@ -162,7 +214,7 @@ def _with_moduli(sub):
     eps, sig = sub[m["e"]] / 100.0, sub[m["s"]]
     sub[J_NAME] = (eps / sig).where(sig > 0)
     sub[G_NAME] = (sig / eps).where(eps > 0)
-    return sub
+    return _finite(sub)
 
 
 # Encabezados con la probeta en el nombre (Tiempo_M1, M1 Tension, Deformacion (M2)…)
@@ -230,7 +282,7 @@ def labeled_samples(rdf: pd.DataFrame, single=False):
                 f = 1.0
                 notes.add(f"{name}: " + (f"unidad «{unit}» no reconocida; se usó como {canon}." if unit else f"sin unidad; se supuso {canon}."))
             sub[f"{name} [{canon}]"] = pd.to_numeric(data.iloc[:, j], errors="coerce").to_numpy(float) * f
-        sub = sub.dropna(how="all").reset_index(drop=True)
+        sub = _finite(sub).dropna(how="all").reset_index(drop=True)
         if len(sub):
             out[label] = _with_moduli(sub)
     return (out, sorted(notes)) if out else None
@@ -238,6 +290,11 @@ def labeled_samples(rdf: pd.DataFrame, single=False):
 
 def load_table(upload, raw, sheet="", sample="", single=False):
     """Tabla del archivo. Con single=True, una tabla con tiempo, tensión y deformación sin probeta se toma como M1."""
+    with _BIG_SLOT if len(raw) >= BIG_BYTES else contextlib.nullcontext():
+        return _load_table(upload, raw, sheet, sample, single)
+
+
+def _load_table(upload, raw, sheet, sample, single):
     rdf, sheets, used = read_raw(upload, raw, sheet)
     fs, notes = fime_samples(rdf), []
     if not fs:
@@ -269,6 +326,11 @@ def normalizar_api(file: UploadFile = File(...), sheet: str = Form(""), area: st
     raw = file.file.read()
     if len(raw) > MAX_BYTES:
         raise HTTPException(413, "El archivo pesa más de 10 MB.")
+    with _BIG_SLOT if len(raw) >= BIG_BYTES else contextlib.nullcontext():
+        return _normalizar(file, raw, sheet, a, l)
+
+
+def _normalizar(file, raw, sheet, a, l):
     name = (file.filename or "datos").lower()
     if name.endswith((".xlsx", ".xls")):
         try:
@@ -357,6 +419,8 @@ def fime_segment(df, test):
     m = fime_meta(df)
     ctrl = m["e"] if test == "relaxation" else m["s"]
     d = df.dropna(subset=[m["t"], m["s"], m["e"]]).reset_index(drop=True)
+    if d.empty:
+        raise HTTPException(400, "Alguna probeta no tiene datos válidos de tiempo, tensión y deformación.")
     v = d[ctrl].to_numpy(float)
     t = d[m["t"]].to_numpy(float)
     hold = float(np.median(v[len(v) // 2:]))
@@ -583,7 +647,7 @@ def ramp_sensitivity(test, data, x_col, ycols, weighting, ramp, results, recomme
 
 # Endpoints
 @app.get("/api/status")
-def status():
+async def status():
     # Modelos de «Recomendado»: todos menos "auto" y FractionalZener en creep
     rec = {t: [m for m in available_models(t) if m != "auto" and not (t == "creep" and m == "FractionalZener")]
            for t in ("creep", "relaxation", "saos", "steady")}
@@ -617,6 +681,7 @@ def fit(file: UploadFile = File(...), test: str = Form(...), x_col: str = Form(.
         tol = float("nan")
     if not (0 < tol <= 50):
         raise HTTPException(400, "La incertidumbre de medición debe estar entre 0 y 50 %.")
+    ms = _model_list(models, available_models(test))
     tb = load_table(file, file.file.read(), sheet, sample)
     df = tb["df"]
     ramp = None
@@ -625,6 +690,8 @@ def fit(file: UploadFile = File(...), test: str = Form(...), x_col: str = Form(.
     cols = [x_col, y_col] + ([y2_col] if test == "saos" else [])
     if test == "saos" and not y2_col:
         raise HTTPException(400, "SAOS necesita G′ y G″.")
+    if len(set(cols)) < len(cols):
+        raise HTTPException(400, "Elige columnas distintas para cada variable.")
     try:
         data = df[cols].apply(pd.to_numeric, errors="coerce").dropna()
     except KeyError:
@@ -638,7 +705,7 @@ def fit(file: UploadFile = File(...), test: str = Form(...), x_col: str = Form(.
             data = data[data[x_col] > 0]
     if len(data) < 5:
         raise HTTPException(400, "Quedaron menos de 5 puntos válidos (positivos y numéricos).")
-    F = _bin_and_fit(test, data, x_col, cols[1:], weighting, json.loads(models))
+    F = _bin_and_fit(test, data, x_col, cols[1:], weighting, ms)
     n_raw, x_all, x, ys, counts, results = F["n_raw"], F["x_all"], F["x"], F["ys"], F["counts"], F["results"]
     recommendation = recommend(results, len(np.concatenate(ys)), tol)
     sens = None
@@ -697,7 +764,7 @@ def tensile(file: UploadFile = File(...), sheet: str = Form(""), x_col: str = Fo
         hmax = float(hyper_max) if str(hyper_max).strip() else None
     except ValueError:
         raise HTTPException(400, "La deformación máxima del ajuste hiperelástico debe ser un número.")
-    if hmax is not None and hmax <= 0:
+    if hmax is not None and not (0 < hmax < np.inf):
         raise HTTPException(400, "La deformación máxima del ajuste hiperelástico debe ser mayor que 0 %.")
     STRAIN = {"pct": 1.0, "frac": 100.0}
     STRESS = {"MPa": 1.0, "kPa": 1e-3, "Pa": 1e-6}
@@ -714,6 +781,8 @@ def tensile(file: UploadFile = File(...), sheet: str = Form(""), x_col: str = Fo
             series[label] = dict(strain_pct=dd[m["e"]], stress=dd[m["s"]], time=dd[m["t"]],
                                  force=dd[fcol] if fcol else None, disp=dd[xcol] if xcol else None)
     else:
+        if x_col and x_col == y_col:
+            raise HTTPException(400, "Elige columnas distintas para cada variable.")
         try:
             dd = tb["df"][[x_col, y_col]].apply(pd.to_numeric, errors="coerce").dropna()
         except KeyError:
@@ -969,6 +1038,8 @@ def conf_series(tb, test, sample, t_min):
         cnt_all += cnt
     Y = np.vstack(Y)
     keep = np.isfinite(Y).all(axis=0)
+    if keep.sum() < 5:
+        raise HTTPException(400, f"Quedan menos de 5 puntos desde {t_min:g} s en alguna probeta.")
     Y = Y[:, keep]
     sd = Y.std(axis=0, ddof=1) if len(labels) > 1 else np.full(Y.shape[1], np.nan)
     return np.exp(lt[keep] / cnt_all[keep]), Y.mean(axis=0), sd, labels
@@ -1085,13 +1156,11 @@ def interconversion_api(relax: UploadFile = File(...), creep: Optional[UploadFil
     """Ajusta modelos a E(t) y predice D(t) = L^-1{1/[s^2 Ê(s)]}; con creep medido, el error de la predicción."""
     try:
         tmin = float(t_min)
-        ms = [m for m in json.loads(models) if m in interconversion.MODELS]
-    except (ValueError, TypeError):
-        raise HTTPException(400, "Datos de la solicitud no válidos.")
+    except ValueError:
+        tmin = float("nan")
     if not (tmin > 0):
         raise HTTPException(400, "El tiempo mínimo debe ser mayor que 0 s.")
-    if not ms:
-        raise HTTPException(400, "Elige al menos un modelo.")
+    ms = _model_list(models, interconversion.MODELS)
     notas = []
     R, tr, yr, n1 = _ic_load(relax, relax_sheet, "relaxation", relax_sample, tmin)
     C, tc, yc, n2 = _ic_load(creep, creep_sheet, "creep", creep_sample, tmin) if creep is not None else (None, None, None, None)
@@ -1134,7 +1203,6 @@ def dielectric(file: UploadFile = File(...), x_col: str = Form(...), y_col: str 
         raise HTTPException(400, "Unidad o dominio no válidos.")
     try:
         tol = float(tolerancia)
-        ms = [m for m in json.loads(models) if m in dielectrico.MODELS]
         lo = float(f_min) if f_min.strip() else 0.0
         hi = float(f_max) if f_max.strip() else np.inf
     except ValueError:
@@ -1143,8 +1211,9 @@ def dielectric(file: UploadFile = File(...), x_col: str = Form(...), y_col: str 
         raise HTTPException(400, "La frecuencia mínima debe ser menor que la máxima.")
     if not (0 < tol <= 50):
         raise HTTPException(400, "La incertidumbre de medición debe estar entre 0 y 50 %.")
-    if not ms:
-        raise HTTPException(400, "Elige al menos un modelo.")
+    ms = _model_list(models, dielectrico.MODELS)
+    if len({x_col, y_col, y2_col}) < 3:
+        raise HTTPException(400, "Elige columnas distintas para cada variable.")
     df = load_table(file, file.file.read(), sheet, "")["df"]
     try:
         data = df[[x_col, y_col, y2_col]].apply(pd.to_numeric, errors="coerce").dropna()
@@ -1185,7 +1254,7 @@ def dielectric(file: UploadFile = File(...), x_col: str = Form(...), y_col: str 
 
 
 @app.get("/")
-def index():
+async def index():
     return FileResponse(FRONT / "index.html")
 
 
