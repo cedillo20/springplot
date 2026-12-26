@@ -9,6 +9,7 @@ from scipy.optimize import least_squares, minimize
 
 import modelos_doctor
 import varpro
+from interconversion import talbot
 from scipy.special import gamma as _gamma
 
 IMPORT_ERROR=""
@@ -126,10 +127,63 @@ def _fzss_creep(p, t, ml=ML_EXACT):
     return 1 / (Gp + Gs) + Gs / (Gp * (Gp + Gs)) * (1 - e)
 
 
+def _fz_creep(p, t):
+    """Creep de FractionalZener: L^-1{(V s^a + G s^b) / (s [V G s^(a+b) + K s^k (V s^a + G s^b)])}, la fórmula de pyRheo,
+    invertida con el método de Talbot fijo en lugar de mpmath, que tarda milisegundos por punto."""
+    G, V, K, a, b, k = (float(p[n]) for n in ("G", "V", "K", "alpha", "beta", "kappa"))
+
+    def J(s):
+        ls = np.log(s)
+        serie = 1 / (np.exp(-a * ls) / V + np.exp(-b * ls) / G)  # los dos springpots en serie
+        return 1 / (s * (K * np.exp(k * ls) + serie))
+    return talbot(J, t)
+
+
+def _fit_fz_creep(x, y, w):
+    """Ajuste de FractionalZener en creep por mínimos cuadrados con residuo relativo, módulos en escala logarítmica.
+    Arranca de los dos modelos que contiene (FractionalKelvinVoigt y ZFM) y de valores aleatorios con semilla fija."""
+    names = ("G", "V", "K", "alpha", "beta", "kappa")
+    sw = np.sqrt(w)
+    to_p = lambda th: {**dict(zip(names[:3], np.exp(th[:3]))), **dict(zip(names[3:], th[3:]))}
+    mid = float(np.log(1 / np.median(y)))
+    lo, hi = np.array([mid - 25] * 3 + [1e-6] * 3), np.array([mid + 25] * 3 + [1 - 1e-6] * 3)
+
+    def resid(th):
+        r = sw * (y - _fz_creep(to_p(th), x)) / y
+        return np.where(np.isfinite(r), r, 1e6)
+
+    starts = []
+    kv, zs = varpro.fit("creep", "FractionalKelvinVoigt", x, y, w), varpro.fit("creep", "FractionalZenerSolidS", x, y, w)
+    if kv:
+        q = kv[0]
+        starts.append([np.log(max(q["G"], q["V"])) + 10, np.log(q["V"]), np.log(q["G"]), q["alpha"], 0.01, q["beta"]])
+    if zs:
+        q = zs[0]
+        starts.append([np.log(q["G_s"]), np.log(q["V"]), np.log(q["G_p"]), q["alpha"], 0.01, 0.01])
+    rng = np.random.default_rng(0)
+    starts += [np.concatenate([mid + rng.uniform(-3, 6, 3), rng.uniform(0.05, 0.95, 3)]) for _ in range(14)]
+    best, finals = None, []
+    with np.errstate(all="ignore"):
+        for th in starts:
+            r = least_squares(resid, np.clip(th, lo + 1e-9, hi - 1e-9), bounds=(lo, hi), x_scale="jac", max_nfev=200)
+            finals.append((float(2 * r.cost), r.x))
+        finals.sort(key=lambda z: z[0])
+        for f, th in finals[:3]:
+            r = least_squares(resid, th, bounds=(lo, hi), x_scale="jac", max_nfev=600, ftol=1e-12, xtol=1e-12, gtol=1e-12)
+            if best is None or r.cost < best.cost:
+                best = r
+    p = {k: float(v) for k, v in to_p(best.x).items()}
+    if p["beta"] > p["alpha"]:  # los dos springpots en serie son intercambiables
+        p.update(V=p["G"], G=p["V"], alpha=p["beta"], beta=p["alpha"])
+    return p
+
+
 def model_eval(test, model, params, x, ml=ML_EXACT):
     """Evalúa un modelo de pyRheo. En SAOS devuelve G' y G'' concatenados."""
     if test == "creep" and model == "FractionalZenerSolidS":
         return _fzss_creep(params, x, ml)
+    if test == "creep" and model == "FractionalZener":
+        return _fz_creep(params, x)
     if model == "Cross" and "a" not in params:
         params = {**params, "a": 1.0}  # pyRheo pide "a" aunque su ecuación de Cross no lo usa
     mod = _module(test)
@@ -683,7 +737,11 @@ def _fit_one(test, name, x, y, xd, n_guesses=None, w=None, x_all=None, y_all=Non
     del _EVAL_LOG[:]
     starts = None
     only_vp = PYRHEO and test == "creep" and name == "FractionalZenerSolidS" and varpro.supported(test, name)
-    if only_vp:
+    own_fz = PYRHEO and test == "creep" and name == "FractionalZener"
+    if own_fz:
+        params, chosen, start = _fit_fz_creep(x, y, w), name, "mínimos cuadrados desde FractionalKelvinVoigt, ZFM y 14 valores aleatorios"
+        loss = _wloss(y, model_eval(test, chosen, params, x), w)
+    elif only_vp:
         # pyRheo 1.0.3 ajusta mal este creep: solo proyección de variables
         params, loss, chosen = None, float("inf"), name
     elif PYRHEO:
@@ -703,7 +761,7 @@ def _fit_one(test, name, x, y, xd, n_guesses=None, w=None, x_all=None, y_all=Non
         if params is None:
             raise RuntimeError("El ajuste no convergió.")
         yhat = model_eval(test, chosen, params, x)
-        if test in ("creep", "relaxation"):
+        if test in ("creep", "relaxation") and not own_fz:
             y_pade = model_eval(test, chosen, params, x, ml=ML_FIT)
             dev = float(np.nanmax(np.abs(y_pade / yhat - 1))) if np.all(np.isfinite(yhat)) else float("inf")
             ml = {"optimizacion": ML_FIT, "curvas_y_metricas": ML_EXACT, "desviacion_pade_pct": dev * 100, "repulido": False}
@@ -739,7 +797,7 @@ def _fit_one(test, name, x, y, xd, n_guesses=None, w=None, x_all=None, y_all=Non
     except Exception:
         out["doctor"] = None
     out["largo_plazo"] = _long_term(test, chosen, out["params"], x, out["incertidumbre"]) if PYRHEO else None
-    out["determinista"] = bool(only_vp)
+    out["determinista"] = bool(only_vp or own_fz)
     out["arranques"] = _starts_report(test, chosen, starts, out.get("incertidumbre"))
     # estadísticos sobre los promedios por intervalo
     k = len(out["params"])
@@ -760,7 +818,7 @@ def _fit_one(test, name, x, y, xd, n_guesses=None, w=None, x_all=None, y_all=Non
                         "mse": float(np.mean((y_all[fin] - ya[fin]) ** 2)) if len(r) else None,
                         "r2": _r2(y_all[fin], ya[fin]) if len(r) > 1 else None,
                         "evaluador": (ML_FIT + " (validado contra Garrappa en estos parámetros)") if fast else
-                                     (ML_EXACT if ml is not None else "forma cerrada")}
+                                     (ML_EXACT if ml is not None else "Talbot fijo" if own_fz else "forma cerrada")}
     if ml is not None:
         ml["evaluador_real"] = ML_EXACT if not _EVAL_LOG else f"{ML_FIT} en algunos puntos: {ML_EXACT} falló (orden de Mittag-Leffler ~ 0)"
     return out
